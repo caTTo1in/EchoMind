@@ -1,0 +1,215 @@
+from __future__ import annotations
+
+import json
+import re
+import shutil
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from app.config import DATA_DIR
+from app.models.schemas import SessionMode, SessionState
+from app.services.audio_recorder import audio_recorder
+
+FOLDERS_PATH = DATA_DIR.parent / "folders.json"
+GLOBAL_MEMO_PATH = DATA_DIR.parent / "private_memo.txt"
+
+
+def _safe_filename(name: str) -> str:
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip()
+    return cleaned or "file.bin"
+
+
+class SessionStore:
+    def __init__(self) -> None:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        self._sessions: Dict[str, SessionState] = {}
+        self._folders: List[str] = []
+        self._load_folders()
+        self._load_existing()
+
+    def _load_folders(self) -> None:
+        if FOLDERS_PATH.exists():
+            try:
+                data = json.loads(FOLDERS_PATH.read_text(encoding="utf-8"))
+                if isinstance(data, list):
+                    self._folders = [str(x).strip() for x in data if str(x).strip()]
+            except Exception:
+                self._folders = []
+
+    def _save_folders(self) -> None:
+        FOLDERS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        FOLDERS_PATH.write_text(
+            json.dumps(self._folders, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+    def list_folders(self) -> List[str]:
+        return list(self._folders)
+
+    def create_folder(self, name: str) -> List[str]:
+        cleaned = name.strip()
+        if cleaned and cleaned not in self._folders:
+            self._folders.append(cleaned)
+            self._save_folders()
+        return list(self._folders)
+
+    def delete_folder(self, name: str) -> List[str]:
+        if name in self._folders:
+            self._folders.remove(name)
+            self._save_folders()
+        for sess in self._sessions.values():
+            if sess.folder == name:
+                sess.folder = ""
+                self.save(sess)
+        return list(self._folders)
+
+    def _load_existing(self) -> None:
+        for path in sorted(DATA_DIR.glob("*.json"), reverse=True)[:50]:
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                sess = SessionState(**data)
+                if sess.final_report and not sess.archived:
+                    sess.archived = True
+                self._sessions[sess.id] = sess
+                if sess.folder and sess.folder not in self._folders:
+                    self._folders.append(sess.folder)
+            except Exception:
+                continue
+
+    def create(self, mode: SessionMode, title: Optional[str] = None) -> SessionState:
+        default_title = "课堂实时助手" if mode == SessionMode.CLASSROOM else "面试实时助手"
+        memo = ""
+        if mode == SessionMode.INTERVIEW and GLOBAL_MEMO_PATH.exists():
+            try:
+                memo = GLOBAL_MEMO_PATH.read_text(encoding="utf-8")
+            except Exception:
+                memo = ""
+        sess = SessionState(mode=mode, title=title or default_title, private_memo=memo)
+        self._sessions[sess.id] = sess
+        self.save(sess)
+        return sess
+
+    def save_private_memo(self, session_id: str, memo: str) -> Optional[SessionState]:
+        sess = self._sessions.get(session_id)
+        if not sess:
+            return None
+        sess.private_memo = memo
+        self.save(sess)
+        try:
+            GLOBAL_MEMO_PATH.parent.mkdir(parents=True, exist_ok=True)
+            GLOBAL_MEMO_PATH.write_text(memo, encoding="utf-8")
+        except Exception:
+            pass
+        return sess
+
+    def get(self, session_id: str) -> Optional[SessionState]:
+        return self._sessions.get(session_id)
+
+    def list_summaries(self) -> List[dict]:
+        items = sorted(
+            self._sessions.values(), key=lambda s: s.created_at, reverse=True
+        )
+        return [
+            {
+                "id": s.id,
+                "title": s.title,
+                "mode": s.mode.value,
+                "created_at": s.created_at,
+                "is_active": s.is_active,
+                "archived": bool(s.archived or s.final_report),
+                "folder": s.folder,
+                "transcript_count": len(s.transcripts),
+                "answer_count": len(s.answers),
+                "critique_count": len(s.critiques),
+                "document_count": len(s.documents),
+                "documents_preview": [
+                    {
+                        "id": d.id,
+                        "title": d.title,
+                        "category": d.category.value,
+                        "char_count": d.char_count,
+                        "has_file": d.has_file,
+                    }
+                    for d in s.documents
+                ],
+                "current_topic": s.summary.current_topic,
+                "rolling_memory": s.summary.rolling_memory,
+                "has_audio": s.has_audio or audio_recorder.duration_seconds(s.id) > 0,
+                "audio_duration_sec": s.audio_duration_sec or audio_recorder.duration_seconds(s.id),
+                "has_report": bool(s.final_report),
+            }
+            for s in items
+        ]
+
+    def update(
+        self,
+        session_id: str,
+        title: Optional[str] = None,
+        folder: Optional[str] = None,
+        archived: Optional[bool] = None,
+    ) -> Optional[SessionState]:
+        sess = self._sessions.get(session_id)
+        if not sess:
+            return None
+        if title is not None and title.strip():
+            sess.title = title.strip()
+        if folder is not None:
+            cleaned_folder = folder.strip()
+            sess.folder = cleaned_folder
+            if cleaned_folder and cleaned_folder not in self._folders:
+                self._folders.append(cleaned_folder)
+                self._save_folders()
+        if archived is not None:
+            sess.archived = archived
+        self.save(sess)
+        return sess
+
+    def files_dir(self, session_id: str) -> Path:
+        return DATA_DIR / f"{session_id}_files"
+
+    def save_doc_file(self, session_id: str, doc_id: str, filename: str, raw: bytes) -> Path:
+        fdir = self.files_dir(session_id)
+        fdir.mkdir(parents=True, exist_ok=True)
+        path = fdir / f"{doc_id}_{_safe_filename(filename)}"
+        path.write_bytes(raw)
+        return path
+
+    def find_doc_file(self, session_id: str, doc_id: str) -> Optional[Path]:
+        fdir = self.files_dir(session_id)
+        if not fdir.exists():
+            return None
+        matches = list(fdir.glob(f"{doc_id}_*"))
+        return matches[0] if matches else None
+
+    def delete_doc_file(self, session_id: str, doc_id: str) -> None:
+        path = self.find_doc_file(session_id, doc_id)
+        if path and path.exists():
+            path.unlink(missing_ok=True)
+
+    def save(self, session: SessionState) -> None:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        path = DATA_DIR / f"{session.id}.json"
+        path.write_text(
+            session.model_dump_json(indent=2),
+            encoding="utf-8",
+        )
+        if session.final_report:
+            report_path = DATA_DIR / f"{session.id}_report.md"
+            report_path.write_text(session.final_report, encoding="utf-8")
+
+    def delete(self, session_id: str) -> bool:
+        removed = self._sessions.pop(session_id, None) is not None
+        audio_recorder.delete(session_id)
+        json_path = DATA_DIR / f"{session_id}.json"
+        md_path = DATA_DIR / f"{session_id}_report.md"
+        fdir = self.files_dir(session_id)
+        if json_path.exists():
+            json_path.unlink(missing_ok=True)
+        if md_path.exists():
+            md_path.unlink(missing_ok=True)
+        if fdir.exists():
+            shutil.rmtree(fdir, ignore_errors=True)
+        return removed
+
+
+session_store = SessionStore()

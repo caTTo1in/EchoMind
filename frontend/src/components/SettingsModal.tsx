@@ -1,0 +1,321 @@
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, AlertCircle, X, KeyRound, Mic, Sliders } from 'lucide-react';
+import type { AppSettings, StatusBundle } from '../types';
+
+interface Props {
+  open: boolean;
+  statusBundle: StatusBundle | null;
+  onClose: () => void;
+  onSave: (patch: Partial<AppSettings>) => Promise<void>;
+}
+
+export const SettingsModal: React.FC<Props> = ({ open, statusBundle, onClose, onSave }) => {
+  const [form, setForm] = useState<Partial<AppSettings>>({});
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (statusBundle?.settings) {
+      setForm(statusBundle.settings);
+    }
+  }, [statusBundle, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open || !statusBundle) return null;
+
+  const applyPreset = (preset: 'deepseek' | 'openai' | 'ollama') => {
+    if (preset === 'deepseek') {
+      setForm((f) => ({
+        ...f,
+        llm_base_url: 'https://api.deepseek.com',
+        llm_fast_model: 'deepseek-chat',
+        llm_deep_model: 'deepseek-chat',
+      }));
+    } else if (preset === 'openai') {
+      setForm((f) => ({
+        ...f,
+        llm_base_url: 'https://api.openai.com/v1',
+        llm_fast_model: 'gpt-4o-mini',
+        llm_deep_model: 'gpt-4o',
+      }));
+    } else {
+      setForm((f) => ({
+        ...f,
+        llm_base_url: 'http://127.0.0.1:11434/v1',
+        llm_api_key: 'ollama',
+        llm_fast_model: 'qwen2.5:7b',
+        llm_deep_model: 'qwen2.5:14b',
+      }));
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await onSave(form);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="app-no-drag fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-6 pt-12 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        className="app-no-drag flex max-h-[82vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E2E5EC] bg-white text-[#111318] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-[#EEF0F4] bg-white px-6 py-3.5">
+          <h2 className="text-sm font-semibold text-[#111318]">系统与模型设置</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="app-no-drag flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[#8A92A4] transition hover:bg-[#F5F6F8] hover:text-[#111318]"
+            title="关闭设置"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-6 overflow-y-auto p-6 text-sm">
+          {/* LLM Section */}
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#111318]">
+                <KeyRound className="h-4 w-4 text-[#4F46E5]" />
+                <span>大模型 API 配置（兼容所有 OpenAI 接口）</span>
+              </div>
+              <div className="flex gap-1.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => applyPreset('deepseek')}
+                  className="rounded-full bg-[#111318] px-2.5 py-1 font-medium text-white hover:bg-[#272B36]"
+                >
+                  DeepSeek
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPreset('openai')}
+                  className="rounded-full border border-[#E2E5EC] bg-white px-2.5 py-1 text-[#525866] hover:bg-[#F5F6F8]"
+                >
+                  OpenAI
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPreset('ollama')}
+                  className="rounded-full border border-[#E2E5EC] bg-white px-2.5 py-1 text-[#525866] hover:bg-[#F5F6F8]"
+                >
+                  本地 Ollama
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="space-y-1 sm:col-span-2">
+                <span className="text-[11px] font-medium text-[#6B7280]">
+                  API Key（仅保存在本地 config.local.json）
+                </span>
+                <input
+                  type="password"
+                  value={form.llm_api_key || ''}
+                  onChange={(e) => setForm({ ...form, llm_api_key: e.target.value })}
+                  placeholder="sk-..."
+                  className="w-full rounded-xl border border-[#E2E5EC] bg-[#FAFBFD] px-3 py-2 text-xs text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                />
+              </label>
+
+              <label className="space-y-1 sm:col-span-2">
+                <span className="text-[11px] font-medium text-[#6B7280]">Base URL</span>
+                <input
+                  type="text"
+                  value={form.llm_base_url || ''}
+                  onChange={(e) => setForm({ ...form, llm_base_url: e.target.value })}
+                  className="w-full rounded-xl border border-[#E2E5EC] bg-[#FAFBFD] px-3 py-2 text-xs text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-[11px] font-medium text-[#6B7280]">快通道模型（路由 / 实时应答）</span>
+                <input
+                  type="text"
+                  value={form.llm_fast_model || ''}
+                  onChange={(e) => setForm({ ...form, llm_fast_model: e.target.value })}
+                  className="w-full rounded-xl border border-[#E2E5EC] bg-[#FAFBFD] px-3 py-2 text-xs text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-[11px] font-medium text-[#6B7280]">深度模型（质疑 / 总结报告）</span>
+                <input
+                  type="text"
+                  value={form.llm_deep_model || ''}
+                  onChange={(e) => setForm({ ...form, llm_deep_model: e.target.value })}
+                  className="w-full rounded-xl border border-[#E2E5EC] bg-[#FAFBFD] px-3 py-2 text-xs text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* ASR Section */}
+          <section className="space-y-3 border-t border-[#EEF0F4] pt-5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#111318]">
+              <Mic className="h-4 w-4 text-[#0F5E59]" />
+              <span>语音转文字（ASR）引擎</span>
+            </div>
+
+            <div className="flex items-start gap-2 rounded-xl border border-[#E6E8EE] bg-[#FAFBFD] p-3 text-xs">
+              {statusBundle.asr_status.ready ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" />
+              ) : (
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#C27803]" />
+              )}
+              <div>
+                <div className="font-semibold text-[#111318]">{statusBundle.asr_status.name}</div>
+                <div className="text-[11px] text-[#6B7280]">{statusBundle.asr_status.hint}</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              {[
+                { id: 'local_sherpa', label: '本地离线识别', desc: '支持逐字实时流式预览' },
+                { id: 'cloud_whisper', label: '云端 API 识别', desc: 'OpenAI / 硅基流动兼容' },
+                { id: 'mock', label: '纯文本调试', desc: '无需语音模型' },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setForm({ ...form, asr_provider: opt.id as AppSettings['asr_provider'] })}
+                  className={`rounded-xl border p-2.5 text-left transition ${
+                    form.asr_provider === opt.id
+                      ? 'border-[#0F5E59] bg-[#E6F4F1] text-[#0F5E59]'
+                      : 'border-[#E6E8EE] bg-white text-[#374151] hover:bg-[#FAFBFD]'
+                  }`}
+                >
+                  <div className="font-semibold">{opt.label}</div>
+                  <div className="mt-0.5 text-[10.5px] opacity-75">{opt.desc}</div>
+                </button>
+              ))}
+            </div>
+
+            {form.asr_provider === 'local_sherpa' && (
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-[#6B7280]">本地模型目录</span>
+                <input
+                  type="text"
+                  value={form.sherpa_model_dir || ''}
+                  onChange={(e) => setForm({ ...form, sherpa_model_dir: e.target.value })}
+                  className="w-full rounded-xl border border-[#E2E5EC] bg-[#FAFBFD] px-3 py-2 text-xs text-[#111318]"
+                />
+              </label>
+            )}
+
+            {form.asr_provider === 'cloud_whisper' && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="space-y-1 sm:col-span-2">
+                  <span className="text-[11px] font-medium text-[#6B7280]">云端 ASR API Key</span>
+                  <input
+                    type="password"
+                    value={form.asr_api_key || ''}
+                    onChange={(e) => setForm({ ...form, asr_api_key: e.target.value })}
+                    placeholder="填写云端语音识别 API Key"
+                    className="w-full rounded-xl border border-[#E2E5EC] bg-[#FAFBFD] px-3 py-2 text-xs text-[#111318]"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[11px] font-medium text-[#6B7280]">ASR Base URL</span>
+                  <input
+                    type="text"
+                    value={form.asr_api_base_url || ''}
+                    onChange={(e) => setForm({ ...form, asr_api_base_url: e.target.value })}
+                    className="w-full rounded-xl border border-[#E2E5EC] bg-[#FAFBFD] px-3 py-2 text-xs text-[#111318]"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[11px] font-medium text-[#6B7280]">ASR 模型名称</span>
+                  <input
+                    type="text"
+                    value={form.asr_api_model || ''}
+                    onChange={(e) => setForm({ ...form, asr_api_model: e.target.value })}
+                    className="w-full rounded-xl border border-[#E2E5EC] bg-[#FAFBFD] px-3 py-2 text-xs text-[#111318]"
+                  />
+                </label>
+              </div>
+            )}
+          </section>
+
+          {/* Sensitivity Tuning */}
+          <section className="space-y-3 border-t border-[#EEF0F4] pt-5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#111318]">
+              <Sliders className="h-4 w-4 text-[#C27803]" />
+              <span>Agent 触发灵敏度</span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="space-y-1">
+                <div className="flex justify-between text-xs text-[#6B7280]">
+                  <span>提问检测灵敏度</span>
+                  <span className="font-semibold text-[#111318]">
+                    {Math.round((form.question_sensitivity ?? 0.65) * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={1}
+                  step={0.05}
+                  value={form.question_sensitivity ?? 0.65}
+                  onChange={(e) => setForm({ ...form, question_sensitivity: Number(e.target.value) })}
+                  className="w-full accent-[#111318]"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <div className="flex justify-between text-xs text-[#6B7280]">
+                  <span>主动质疑 / 追问预警灵敏度</span>
+                  <span className="font-semibold text-[#111318]">
+                    {Math.round((form.critique_sensitivity ?? 0.6) * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={1}
+                  step={0.05}
+                  value={form.critique_sensitivity ?? 0.6}
+                  onChange={(e) => setForm({ ...form, critique_sensitivity: Number(e.target.value) })}
+                  className="w-full accent-[#0F5E59]"
+                />
+              </label>
+            </div>
+          </section>
+        </div>
+
+        <div className="flex shrink-0 justify-end gap-2 border-t border-[#EEF0F4] bg-white px-6 py-3">
+          <button
+            onClick={onClose}
+            className="rounded-full border border-[#E2E5EC] px-4 py-1.5 text-xs font-medium text-[#525866] hover:bg-[#F5F6F8]"
+          >
+            取消
+          </button>
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="rounded-full bg-[#111318] px-5 py-1.5 text-xs font-medium text-white hover:bg-[#272B36] disabled:opacity-45"
+          >
+            {saving ? '保存中...' : '保存设置'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

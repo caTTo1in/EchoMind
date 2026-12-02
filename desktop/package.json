@@ -1,0 +1,12 @@
+{
+  "name": "echomind-desktop",
+  "version": "0.1.0",
+  "description": "EchoMind translucent desktop overlay wrapper for Interview HUD & Classroom Mode",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.2.0"
+  }
+}

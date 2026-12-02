@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Local secrets & user settings (NEVER commit!)
+.env
+.env.local
+config.local.json
+backend/config.local.json
+
+# Local user data, recordings, resumes & downloaded ASR models
+/data/
+/models/
+/backend/data/
+/backend/models/
+
+# Node, Frontend & Desktop builds
+node_modules/
+frontend/dist/
+desktop/dist/
+desktop/out/
+*.tsbuildinfo
+*.log
+*.lnk
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

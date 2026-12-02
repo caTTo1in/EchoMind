@@ -1,0 +1,54 @@
+/* EchoMind Design System Tokens (Inspired by clean minimalist light SaaS aesthetics) */
+
+.uikit-root {
+  --em-canvas: #f5f6f8;
+  --em-sidebar: #f2f3f6;
+  --em-surface: #ffffff;
+  --em-surface-subtle: #f9fafb;
+  --em-border: #e8eaef;
+  --em-border-strong: #d8dce4;
+
+  --em-ink: #111318;
+  --em-ink-secondary: #525866;
+  --em-ink-muted: #8a92a4;
+
+  --em-teal: #0f5e59;
+  --em-teal-soft: #e6f4f1;
+  --em-ai-from: #60a5fa;
+  --em-ai-to: #a78bfa;
+
+  --em-mint-bg: #ecfdf3;
+  --em-mint-fg: #059669;
+  --em-indigo-bg: #eef2ff;
+  --em-indigo-fg: #4f46e5;
+  --em-amber-bg: #fef7e6;
+  --em-amber-fg: #c27803;
+  --em-rose-bg: #fff1f2;
+  --em-rose-fg: #e11d48;
+
+  --em-shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --em-shadow-sm: 0 4px 12px rgba(16, 24, 40, 0.05), 0 1px 2px rgba(16, 24, 40, 0.04);
+  --em-shadow-float: 0 18px 44px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+
+  background-color: var(--em-canvas);
+  color: var(--em-ink);
+  color-scheme: light;
+}
+
+.em-card {
+  background: var(--em-surface);
+  border: 1px solid var(--em-border);
+  border-radius: 16px;
+  box-shadow: var(--em-shadow-xs);
+}
+
+.em-ai-pill {
+  background: linear-gradient(95deg, #60a5fa 0%, #818cf8 55%, #a78bfa 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.28);
+}
+
+.em-ai-banner {
+  background: linear-gradient(90deg, rgba(238, 242, 255, 0.9) 0%, rgba(245, 243, 255, 0.85) 55%, rgba(252, 231, 243, 0.55) 100%);
+  border: 1px solid #e4e7f5;
+}

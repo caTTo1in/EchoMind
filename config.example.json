@@ -1,0 +1,14 @@
+{
+  "llm_api_key": "",
+  "llm_base_url": "https://api.deepseek.com",
+  "llm_fast_model": "deepseek-chat",
+  "llm_deep_model": "deepseek-chat",
+  "asr_provider": "local_sherpa",
+  "sherpa_model_dir": "./models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
+  "asr_api_key": "",
+  "asr_api_base_url": "https://api.siliconflow.cn/v1",
+  "asr_api_model": "FunAudioLLM/SenseVoiceSmall",
+  "question_sensitivity": 0.65,
+  "critique_sensitivity": 0.6,
+  "summary_interval_utterances": 4
+}
