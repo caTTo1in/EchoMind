@@ -2,25 +2,55 @@ from __future__ import annotations
 
 import json
 import re
-from typing import AsyncGenerator, Dict, List, Optional
+from typing import AsyncGenerator, Dict, List, Optional, Tuple
 
+import httpx
 from openai import AsyncOpenAI
 
 from app.config import AppSettings
 
+# Module-level AsyncOpenAI connection pool keyed by (base_url, api_key)
+# Reusing keep-alive HTTP/TLS connections saves ~150-300ms handshake latency per request.
+_CLIENT_POOL: Dict[Tuple[str, str], AsyncOpenAI] = {}
+
+
+def _get_pooled_client(base_url: str, api_key: str) -> AsyncOpenAI:
+    key = (base_url.strip().rstrip("/"), api_key.strip())
+    client = _CLIENT_POOL.get(key)
+    if client is None:
+        # Cap pool size cleanly if user switches keys repeatedly
+        if len(_CLIENT_POOL) >= 6:
+            _CLIENT_POOL.clear()
+        http_client = httpx.AsyncClient(
+            timeout=httpx.Timeout(60.0, connect=10.0),
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=60.0),
+        )
+        client = AsyncOpenAI(
+            api_key=key[1],
+            base_url=key[0],
+            http_client=http_client,
+        )
+        _CLIENT_POOL[key] = client
+    return client
+
+
+async def close_llm_clients() -> None:
+    for client in list(_CLIENT_POOL.values()):
+        try:
+            await client.close()
+        except Exception:
+            pass
+    _CLIENT_POOL.clear()
+
 
 class LLMClient:
-    """Async OpenAI-compatible LLM wrapper defaulting to DeepSeek API."""
+    """Async OpenAI-compatible LLM wrapper with persistent HTTP/TLS connection pooling."""
 
     def __init__(self, settings: AppSettings) -> None:
         self.settings = settings
         self._client: Optional[AsyncOpenAI] = None
         if settings.llm_api_key:
-            self._client = AsyncOpenAI(
-                api_key=settings.llm_api_key,
-                base_url=settings.llm_base_url,
-                timeout=60.0,
-            )
+            self._client = _get_pooled_client(settings.llm_base_url, settings.llm_api_key)
 
     @property
     def is_configured(self) -> bool:

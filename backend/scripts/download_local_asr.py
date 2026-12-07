@@ -1,5 +1,7 @@
 """
-One-click downloader for the free offline SenseVoiceSmall int8 ONNX model (~228 MB).
+One-click downloader for EchoMind's free offline audio models:
+  1. SenseVoiceSmall int8 ONNX ASR model (~228 MB)
+  2. Silero VAD ONNX neural voice-activity detector (~1.8 MB)
 Uses httpx with redirect support (HTTP 308 safe) via HuggingFace Mirror, with GitHub fallback.
 Usage:
     python backend/scripts/download_local_asr.py
@@ -16,6 +18,11 @@ HF_MIRROR_BASE = f"https://hf-mirror.com/csukuangfj/{MODEL_NAME}/resolve/main"
 GITHUB_ARCHIVE_URL = (
     f"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/{MODEL_NAME}.tar.bz2"
 )
+
+SILERO_VAD_URLS = [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+    "https://hf-mirror.com/k2-fsa/sherpa-onnx-silero-vad/resolve/main/silero_vad.onnx",
+]
 
 
 def _download_file(url: str, dest: Path, label: str) -> None:
@@ -40,13 +47,36 @@ def _download_file(url: str, dest: Path, label: str) -> None:
                             )
 
 
+def download_silero_vad(models_dir: Path) -> None:
+    vad_path = models_dir / "silero_vad.onnx"
+    if vad_path.exists() and vad_path.stat().st_size > 100_000:
+        print(f"[OK] Silero 神经网络 VAD 模型已存在: {vad_path}")
+        return
+
+    for url in SILERO_VAD_URLS:
+        try:
+            tmp = models_dir / "silero_vad.onnx.part"
+            _download_file(url, tmp, "silero_vad.onnx")
+            if tmp.stat().st_size > 100_000:
+                tmp.replace(vad_path)
+                print(f"[OK] Silero 神经网络 VAD 模型已就绪: {vad_path}")
+                return
+            tmp.unlink(missing_ok=True)
+        except Exception as exc:
+            print(f"Silero VAD 源下载失败 ({exc})，尝试备用源...", flush=True)
+    print("[WARN] 未能自动下载 silero_vad.onnx，将自动回退使用自适应底噪 VAD。")
+
+
 def main() -> None:
     root = Path(__file__).resolve().parents[2]
     models_dir = root / "models"
     target_dir = models_dir / MODEL_NAME
     target_dir.mkdir(parents=True, exist_ok=True)
 
-    # Clean up partial big archive if any
+    # 1. Always ensure Silero neural VAD is downloaded (~1.8 MB)
+    download_silero_vad(models_dir)
+
+    # 2. Clean up partial big archive if any
     stale_archive = models_dir / f"{MODEL_NAME}.tar.bz2"
     if stale_archive.exists():
         stale_archive.unlink(missing_ok=True)
@@ -55,7 +85,7 @@ def main() -> None:
     tokens_path = target_dir / "tokens.txt"
 
     if model_path.exists() and model_path.stat().st_size > 50_000_000 and tokens_path.exists():
-        print(f"[OK] 本地模型已存在: {target_dir}")
+        print(f"[OK] 本地 SenseVoice 模型已存在: {target_dir}")
         return
 
     try:

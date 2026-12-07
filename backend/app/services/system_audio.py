@@ -61,6 +61,7 @@ class WindowsDualTrackCapturer:
     """
     Captures Windows WASAPI system loopback (teacher/interviewer) AND microphone (self)
     simultaneously, cleanly separating speaker roles without diarization errors.
+    Includes device-disconnect notifications, graceful tail flush, and dual-track raw PCM callback.
     """
 
     def __init__(
@@ -70,14 +71,16 @@ class WindowsDualTrackCapturer:
         on_interim: Optional[Callable[[bytes, str], Coroutine[Any, Any, None]]] = None,
         on_level: Optional[Callable[[float, str], Coroutine[Any, Any, None]]] = None,
         on_raw_pcm: Optional[Callable[[bytes, str], None]] = None,
+        on_error: Optional[Callable[[str, str], Coroutine[Any, Any, None]]] = None,
         rms_threshold: float = 0.012,
-        silence_ms: int = 750,
+        silence_ms: int = 700,
     ) -> None:
         self.loop = loop
         self.on_utterance = on_utterance
         self.on_interim = on_interim
         self.on_level = on_level
         self.on_raw_pcm = on_raw_pcm
+        self.on_error = on_error
         self.rms_threshold = rms_threshold
         self.silence_ms = silence_ms
         self._stop_event = threading.Event()
@@ -89,37 +92,51 @@ class WindowsDualTrackCapturer:
         self._stop_event.clear()
         p = pyaudio.PyAudio()
 
-        if include_loopback:
-            wasapi = p.get_host_api_info_by_type(pyaudio.paWASAPI)
-            default_speakers = p.get_device_info_by_index(wasapi["defaultOutputDevice"])
-            loopback_dev = default_speakers
-            if not loopback_dev.get("isLoopbackDevice", False):
-                for dev in p.get_loopback_device_info_generator():
-                    if default_speakers["name"] in dev["name"]:
-                        loopback_dev = dev
-                        break
-            t = threading.Thread(
-                target=self._capture_worker,
-                args=(loopback_dev["index"], int(loopback_dev["maxInputChannels"]), int(loopback_dev["defaultSampleRate"]), "speaker"),
-                daemon=True,
-            )
-            t.start()
-            self._threads.append(t)
-
-        if include_mic:
-            try:
-                mic_dev = p.get_default_input_device_info()
+        try:
+            if include_loopback:
+                wasapi = p.get_host_api_info_by_type(pyaudio.paWASAPI)
+                default_speakers = p.get_device_info_by_index(wasapi["defaultOutputDevice"])
+                loopback_dev = default_speakers
+                if not loopback_dev.get("isLoopbackDevice", False):
+                    for dev in p.get_loopback_device_info_generator():
+                        if default_speakers["name"] in dev["name"]:
+                            loopback_dev = dev
+                            break
                 t = threading.Thread(
                     target=self._capture_worker,
-                    args=(mic_dev["index"], max(1, int(mic_dev["maxInputChannels"])), int(mic_dev["defaultSampleRate"]), "self"),
+                    args=(
+                        loopback_dev["index"],
+                        int(loopback_dev["maxInputChannels"]),
+                        int(loopback_dev["defaultSampleRate"]),
+                        "speaker",
+                    ),
                     daemon=True,
                 )
                 t.start()
                 self._threads.append(t)
-            except Exception:
-                pass
 
-        p.terminate()
+            if include_mic:
+                try:
+                    mic_dev = p.get_default_input_device_info()
+                    t = threading.Thread(
+                        target=self._capture_worker,
+                        args=(
+                            mic_dev["index"],
+                            max(1, int(mic_dev["maxInputChannels"])),
+                            int(mic_dev["defaultSampleRate"]),
+                            "self",
+                        ),
+                        daemon=True,
+                    )
+                    t.start()
+                    self._threads.append(t)
+                except Exception as exc:
+                    if self.on_error is not None:
+                        asyncio.run_coroutine_threadsafe(
+                            self.on_error("self", f"未检测到可用麦克风设备: {exc}"), self.loop
+                        )
+        finally:
+            p.terminate()
 
     def _capture_worker(
         self, device_index: int, channels: int, sample_rate: int, speaker_role: str
@@ -146,7 +163,7 @@ class WindowsDualTrackCapturer:
             while not self._stop_event.is_set():
                 raw = stream.read(frames_per_buffer, exception_on_overflow=False)
                 pcm16 = _resample_to_16k_mono_pcm16(raw, channels, sample_rate)
-                if self.on_raw_pcm is not None and speaker_role == "speaker":
+                if self.on_raw_pcm is not None:
                     self.on_raw_pcm(pcm16, speaker_role)
                 utterances, interim, rms = segmenter.push_pcm16_streaming(pcm16)
                 if self.on_level is not None:
@@ -161,9 +178,23 @@ class WindowsDualTrackCapturer:
                     asyncio.run_coroutine_threadsafe(
                         self.on_utterance(utt, speaker_role), self.loop
                     )
-        except Exception:
-            pass
+        except Exception as exc:
+            if not self._stop_event.is_set() and self.on_error is not None:
+                label = "系统内录" if speaker_role == "speaker" else "麦克风"
+                asyncio.run_coroutine_threadsafe(
+                    self.on_error(speaker_role, f"{label}采集异常（可能拔插或切换了音频设备）: {exc}"),
+                    self.loop,
+                )
         finally:
+            # Flush any trailing unfinished sentence on clean stop
+            try:
+                tail = segmenter.flush()
+                if tail and not self.loop.is_closed():
+                    asyncio.run_coroutine_threadsafe(
+                        self.on_utterance(tail, speaker_role), self.loop
+                    )
+            except Exception:
+                pass
             if stream is not None:
                 try:
                     stream.stop_stream()

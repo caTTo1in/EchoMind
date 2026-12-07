@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -12,7 +13,7 @@ from app.services.asr.base import BaseASRProvider
 class LocalSherpaASRProvider(BaseASRProvider):
     """
     Free, offline, CPU-friendly local ASR powered by sherpa-onnx + SenseVoiceSmall.
-    Zero extra API key needed; ideal default for open-source users.
+    Thread-safe lazy loading + background startup warmup eliminates first-utterance cold start.
     """
 
     provider_id = "local_sherpa"
@@ -26,6 +27,7 @@ class LocalSherpaASRProvider(BaseASRProvider):
         else:
             self.model_dir = raw_path
         self._recognizer = None
+        self._load_lock = threading.Lock()
         self._load_error: Optional[str] = None
 
     def _model_files(self) -> tuple[Optional[Path], Optional[Path]]:
@@ -39,29 +41,41 @@ class LocalSherpaASRProvider(BaseASRProvider):
         if self._recognizer is not None:
             return self._recognizer
 
-        try:
-            import sherpa_onnx  # type: ignore
-        except ImportError as exc:
-            self._load_error = "未安装 sherpa-onnx，请运行: pip install sherpa-onnx"
-            raise RuntimeError(self._load_error) from exc
+        with self._load_lock:
+            if self._recognizer is not None:
+                return self._recognizer
 
-        model_file, tokens_file = self._model_files()
-        if not model_file or not tokens_file:
-            self._load_error = (
-                f"未找到本地 SenseVoice 模型文件 ({self.model_dir})。"
-                "请运行 `python backend/scripts/download_local_asr.py` 一键下载，或切换为云端 ASR / 纯文本模拟模式。"
+            try:
+                import sherpa_onnx  # type: ignore
+            except ImportError as exc:
+                self._load_error = "未安装 sherpa-onnx，请运行: pip install sherpa-onnx"
+                raise RuntimeError(self._load_error) from exc
+
+            model_file, tokens_file = self._model_files()
+            if not model_file or not tokens_file:
+                self._load_error = (
+                    f"未找到本地 SenseVoice 模型文件 ({self.model_dir})。"
+                    "请运行 `python backend/scripts/download_local_asr.py` 一键下载，或切换为云端 ASR / 纯文本模拟模式。"
+                )
+                raise RuntimeError(self._load_error)
+
+            self._recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
+                model=str(model_file),
+                tokens=str(tokens_file),
+                num_threads=4,
+                use_itn=True,
+                debug=False,
             )
-            raise RuntimeError(self._load_error)
+            self._load_error = None
+            return self._recognizer
 
-        self._recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
-            model=str(model_file),
-            tokens=str(tokens_file),
-            num_threads=4,
-            use_itn=True,
-            debug=False,
-        )
-        self._load_error = None
-        return self._recognizer
+    async def warmup(self) -> bool:
+        """Pre-loads the ONNX model in a worker thread on app startup to avoid first-word freeze."""
+        try:
+            await asyncio.to_thread(self._ensure_loaded)
+            return True
+        except Exception:
+            return False
 
     def _transcribe_sync(self, pcm_bytes: bytes, sample_rate: int) -> str:
         recognizer = self._ensure_loaded()
@@ -96,6 +110,7 @@ class LocalSherpaASRProvider(BaseASRProvider):
             "provider": self.provider_id,
             "name": self.display_name,
             "ready": ready,
+            "loaded": self._recognizer is not None,
             "hint": hint,
             "model_dir": str(self.model_dir),
         }

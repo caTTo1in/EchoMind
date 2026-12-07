@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
+from collections import deque
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Deque, Dict, List, Optional, Set, Tuple
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,11 +33,37 @@ from app.services.agent_engine import agent_engine
 from app.services.asr.factory import asr_registry
 from app.services.audio_recorder import audio_recorder
 from app.services.doc_parser import parse_file_bytes
+from app.services.llm_client import close_llm_clients
 from app.services.session_store import session_store
 from app.services.system_audio import WindowsDualTrackCapturer, check_system_audio_support
-from app.services.vad import UtteranceSegmenter
+from app.services.vad import UtteranceSegmenter, vad_status_info
 
-app = FastAPI(title="EchoMind - Real-Time Classroom & Interview Agent", version="0.1.0")
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    # Pre-warm local SenseVoice ONNX model in the background to eliminate first-word freeze
+    settings = settings_manager.current
+    asr = asr_registry.get(settings)
+    warmup_fn = getattr(asr, "warmup", None)
+    if callable(warmup_fn):
+        asyncio.create_task(warmup_fn())
+    try:
+        yield
+    finally:
+        for cap in list(active_capturers.values()):
+            try:
+                cap.stop()
+            except Exception:
+                pass
+        active_capturers.clear()
+        await close_llm_clients()
+
+
+app = FastAPI(
+    title="EchoMind - Real-Time Classroom & Interview Agent",
+    version="0.2.0",
+    lifespan=_lifespan,
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -73,6 +102,8 @@ class ConnectionHub:
 hub = ConnectionHub()
 active_capturers: Dict[str, WindowsDualTrackCapturer] = {}
 interim_locks: Dict[str, asyncio.Lock] = {}
+# Recent speaker utterances per session for acoustic echo deduplication when using loudspeakers
+recent_speaker_utterances: Dict[str, Deque[Tuple[float, str]]] = {}
 
 
 def _speaker_label_for(mode_val: str, speaker: str) -> str:
@@ -134,6 +165,39 @@ def _is_meaningful_utterance(text: str) -> bool:
     return True
 
 
+def _normalize_for_echo(text: str) -> str:
+    return "".join(ch for ch in text if ch.isalnum()).lower()
+
+
+def _is_acoustic_echo(session_id: str, mic_text: str, window_sec: float = 4.2) -> bool:
+    """
+    Detects when laptop loudspeakers bleed remote speech into the local mic:
+    if a mic ('self') utterance arrives within `window_sec` of a system ('speaker')
+    utterance with >= 65% character overlap, suppress the duplicate echo.
+    """
+    norm_mic = _normalize_for_echo(mic_text)
+    if len(norm_mic) < 3:
+        return False
+    history = recent_speaker_utterances.get(session_id)
+    if not history:
+        return False
+
+    now = time.monotonic()
+    mic_chars = set(norm_mic)
+    for ts, norm_spk in list(history):
+        if now - ts > window_sec:
+            continue
+        if norm_mic in norm_spk or norm_spk in norm_mic:
+            return True
+        spk_chars = set(norm_spk)
+        if not spk_chars:
+            continue
+        overlap = len(mic_chars & spk_chars) / float(max(1, min(len(mic_chars), len(spk_chars))))
+        if overlap >= 0.65:
+            return True
+    return False
+
+
 def _finalize_recorded_audio(session_id: str) -> float:
     dur = audio_recorder.flush_and_close(session_id)
     sess = session_store.get(session_id)
@@ -183,6 +247,13 @@ async def _handle_pcm_utterance(
     if not _is_meaningful_utterance(text):
         return
 
+    if speaker == "speaker":
+        hist = recent_speaker_utterances.setdefault(session_id, deque(maxlen=8))
+        hist.append((time.monotonic(), _normalize_for_echo(text)))
+    elif speaker == "self" and session_id in active_capturers:
+        if _is_acoustic_echo(session_id, text):
+            return
+
     await agent_engine.process_utterance(
         session=session,
         text=text,
@@ -205,6 +276,7 @@ async def health() -> Dict[str, Any]:
         "llm_base_url": settings.llm_base_url,
         "llm_fast_model": settings.llm_fast_model,
         "asr": asr_status,
+        "vad": vad_status_info(),
         "system_audio": sys_audio,
     }
 
@@ -677,12 +749,19 @@ async def start_system_audio(
             {"type": "audio_level", "payload": {"rms": rms, "speaker": speaker_role}},
         )
 
+    async def _on_error(_speaker_role: str, message: str) -> None:
+        await hub.broadcast(
+            session_id,
+            {"type": "system_notice", "payload": {"level": "warning", "message": message}},
+        )
+
     capturer = WindowsDualTrackCapturer(
         loop=loop,
         on_utterance=_on_utt,
         on_interim=_on_interim,
         on_level=_on_level,
-        on_raw_pcm=lambda pcm, _role: audio_recorder.append_pcm16(session_id, pcm),
+        on_raw_pcm=lambda pcm, role: audio_recorder.append_dual_track(session_id, pcm, role),
+        on_error=_on_error,
         rms_threshold=settings.vad_rms_threshold,
         silence_ms=settings.vad_silence_ms,
     )
