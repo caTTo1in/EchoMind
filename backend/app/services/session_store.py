@@ -147,6 +147,7 @@ class SessionStore:
         title: Optional[str] = None,
         folder: Optional[str] = None,
         archived: Optional[bool] = None,
+        answer_language: Optional[str] = None,
     ) -> Optional[SessionState]:
         sess = self._sessions.get(session_id)
         if not sess:
@@ -161,6 +162,8 @@ class SessionStore:
                 self._save_folders()
         if archived is not None:
             sess.archived = archived
+        if answer_language is not None:
+            sess.answer_language = "en" if answer_language.lower() == "en" else "zh"
         self.save(sess)
         return sess
 

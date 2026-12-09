@@ -258,6 +258,7 @@ app.whenReady().then(async () => {
     ['Alt+Shift+R', 'toggle_record'],
     ['Alt+Shift+M', 'toggle_memo'],
     ['Alt+Shift+F', 'toggle_focus'],
+    ['Alt+Shift+L', 'toggle_lang'],
     ['Alt+Shift+Up', 'scroll_up'],
     ['Alt+Shift+Down', 'scroll_down'],
   ];

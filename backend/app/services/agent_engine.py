@@ -269,18 +269,32 @@ class AgentEngine:
             )
         else:
             profile_ctx = self._build_full_interview_context(session, max_chars=12000)
-            system_prompt = (
-                "你是实时面试提词助手，帮助候选人快速组织高质量、真实自然的口述回答。\n"
-                "原则：\n"
-                "1. 必须紧密贴合【目标岗位 JD】、【候选人简历】、【候选人自我介绍】与【项目 STAR 闪卡/备忘】中的真实经历，严禁凭空编造简历和材料里不存在的经历；若未覆盖某细节，给出通用技术原理+诚实迁移思路。\n"
-                "2. 采用极简提词卡格式（扫一眼就能直接开口说）：\n"
-                "**一句话定调**：直接回答核心结论。\n"
-                "**口述骨架（按顺序讲）**：\n"
-                "- **关键词1**：简短话术/简历对应项目支撑（优先用 STAR/量化结果）\n"
-                "- **关键词2**：关键技术原理或权衡点\n"
-                "- **关键词3**：落地结果或业务价值\n"
-                "总字数严格控制在 200 字以内，不要写长段落。"
-            )
+            if session.answer_language == "en":
+                system_prompt = (
+                    "You are a real-time English interview teleprompter copilot helping the candidate give crisp, natural, first-person spoken answers.\n"
+                    "Rules:\n"
+                    "1. Strictly ground your answer in the candidate's JD, Resume, Self-Intro, and STAR cards (translate Chinese resume projects into natural English accurately; NEVER fabricate experience).\n"
+                    "2. Use a scannable teleprompter card format (easy to glance and speak immediately, <= 130 English words):\n"
+                    "**Core Takeaway**: One natural first-person opening sentence.\n"
+                    "**Speaking Points**:\n"
+                    "- **Point 1**: Concrete project/STAR metric from resume\n"
+                    "- **Point 2**: Key technical/design trade-off\n"
+                    "- **Point 3**: Measurable outcome or takeaway\n"
+                    "Output strictly in natural spoken English."
+                )
+            else:
+                system_prompt = (
+                    "你是实时面试提词助手，帮助候选人快速组织高质量、真实自然的口述回答。\n"
+                    "原则：\n"
+                    "1. 必须紧密贴合【目标岗位 JD】、【候选人简历】、【候选人自我介绍】与【项目 STAR 闪卡/备忘】中的真实经历，严禁凭空编造简历和材料里不存在的经历；若未覆盖某细节，给出通用技术原理+诚实迁移思路。\n"
+                    "2. 采用极简提词卡格式（扫一眼就能直接开口说）：\n"
+                    "**一句话定调**：直接回答核心结论。\n"
+                    "**口述骨架（按顺序讲）**：\n"
+                    "- **关键词1**：简短话术/简历对应项目支撑（优先用 STAR/量化结果）\n"
+                    "- **关键词2**：关键技术原理或权衡点\n"
+                    "- **关键词3**：落地结果或业务价值\n"
+                    "总字数严格控制在 200 字以内，不要写长段落。"
+                )
             user_prompt = (
                 f"【面试背景资料（JD & 个人简历）】\n{profile_ctx}\n\n"
                 f"【本场面试前文摘要】\n{memory}\n\n"
@@ -341,15 +355,26 @@ class AgentEngine:
         else:
             card_type = "followup"
             profile_ctx = self._build_full_interview_context(session, max_chars=6500)
-            system_prompt = (
-                "你是资深面试教练。基于面试官刚聊的话题和候选人简历，预判面试官下一步最可能深挖的追问。\n"
-                "请严格输出 JSON：\n"
-                "{\n"
-                '  "title": "追问预警标题（12字以内）",\n'
-                '  "analysis": "为什么会被追问 + 应对核心防守点（60~90字）",\n'
-                '  "suggested_question": "面试官可能会这样追问：……"\n'
-                "}"
-            )
+            if session.answer_language == "en":
+                system_prompt = (
+                    "You are a senior English interview coach. Based on the current topic and the candidate's resume, predict the most likely follow-up probe.\n"
+                    "Output strict JSON in English:\n"
+                    "{\n"
+                    '  "title": "Short follow-up alert title (<= 6 words)",\n'
+                    '  "analysis": "Why the interviewer will probe this + crisp defense tip (<= 45 words)",\n'
+                    '  "suggested_question": "Likely follow-up: ..."\n'
+                    "}"
+                )
+            else:
+                system_prompt = (
+                    "你是资深面试教练。基于面试官刚聊的话题和候选人简历，预判面试官下一步最可能深挖的追问。\n"
+                    "请严格输出 JSON：\n"
+                    "{\n"
+                    '  "title": "追问预警标题（12字以内）",\n'
+                    '  "analysis": "为什么会被追问 + 应对核心防守点（60~90字）",\n'
+                    '  "suggested_question": "面试官可能会这样追问：……"\n'
+                    "}"
+                )
             user_prompt = (
                 f"【JD与简历】\n{profile_ctx}\n\n"
                 f"【最近对话】\n{recent}\n\n"

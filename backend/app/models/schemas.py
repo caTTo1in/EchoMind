@@ -90,6 +90,7 @@ class SessionState(BaseModel):
     is_active: bool = True
     archived: bool = False
     folder: str = ""
+    answer_language: str = "zh"  # "zh" | "en"
     documents: List[ContextDocument] = Field(default_factory=list)
     transcripts: List[TranscriptSegment] = Field(default_factory=list)
     answers: List[AnswerCard] = Field(default_factory=list)
@@ -116,6 +117,13 @@ class UpdateSessionRequest(BaseModel):
     title: Optional[str] = None
     folder: Optional[str] = None
     archived: Optional[bool] = None
+    answer_language: Optional[str] = None
+
+
+class TestLLMRequest(BaseModel):
+    llm_api_key: Optional[str] = None
+    llm_base_url: Optional[str] = None
+    llm_fast_model: Optional[str] = None
 
 
 class CreateFolderRequest(BaseModel):

@@ -42,6 +42,18 @@ export const api = {
     });
   },
 
+  testLlm(payload: {
+    llm_api_key?: string;
+    llm_base_url?: string;
+    llm_fast_model?: string;
+  }): Promise<{ ok: boolean; latency_ms?: number; model?: string; reply?: string; error?: string }> {
+    return request('/settings/test-llm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  },
+
   listSessions(): Promise<SessionSummaryItem[]> {
     return request<SessionSummaryItem[]>('/sessions');
   },
@@ -78,7 +90,7 @@ export const api = {
 
   updateSession(
     sessionId: string,
-    patch: { title?: string; folder?: string; archived?: boolean },
+    patch: { title?: string; folder?: string; archived?: boolean; answer_language?: 'zh' | 'en' },
   ): Promise<SessionState> {
     return request<SessionState>(`/sessions/${sessionId}`, {
       method: 'PATCH',

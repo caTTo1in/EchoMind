@@ -34,6 +34,7 @@ interface Props {
   onStopCapture: () => void;
   onSendManual: (text: string, speaker: 'speaker' | 'self') => Promise<void>;
   onForceAnswer: (text: string) => Promise<void>;
+  onChangeAnswerLanguage: (lang: 'zh' | 'en') => Promise<void>;
   onSaveMemo: (memo: string) => Promise<void>;
   onBackToPrep: () => void;
   onFinishReport: () => void;
@@ -58,6 +59,7 @@ export const InterviewHudView: React.FC<Props> = ({
   onStopCapture,
   onSendManual,
   onForceAnswer,
+  onChangeAnswerLanguage,
   onSaveMemo,
   onBackToPrep,
   onFinishReport,
@@ -257,6 +259,23 @@ export const InterviewHudView: React.FC<Props> = ({
               />
 
               <button
+                type="button"
+                onClick={() =>
+                  onChangeAnswerLanguage(session.answer_language === 'en' ? 'zh' : 'en')
+                }
+                className={`flex h-6 items-center justify-center rounded-full px-2 font-mono text-[10px] font-bold transition ${
+                  session.answer_language === 'en'
+                    ? 'bg-indigo-500/35 text-indigo-100 ring-1 ring-indigo-300/40'
+                    : isLight
+                      ? 'bg-black/[0.06] text-[#14151A] hover:bg-black/12'
+                      : 'bg-white/12 text-white hover:bg-white/22'
+                }`}
+                title="一键切换中文 / 英文面试提词输出 (Alt+Shift+L)"
+              >
+                {session.answer_language === 'en' ? 'EN' : '中'}
+              </button>
+
+              <button
                 onClick={() => setShowHotkeys((v) => !v)}
                 className={`flex h-6 w-6 items-center justify-center rounded-full transition ${
                   showHotkeys
@@ -375,6 +394,7 @@ export const InterviewHudView: React.FC<Props> = ({
             <div><kbd className="rounded bg-white/15 px-1 font-mono">Alt+Shift+F</kbd> 切换专注模式</div>
             <div><kbd className="rounded bg-white/15 px-1 font-mono">Alt+Shift+↑↓</kbd> 滚动回答</div>
             <div><kbd className="rounded bg-white/15 px-1 font-mono">Alt+Shift+H</kbd> 显隐小窗</div>
+            <div><kbd className="rounded bg-white/15 px-1 font-mono">Alt+Shift+L</kbd> 切换中/英提词</div>
           </div>
         )}
 

@@ -23,6 +23,7 @@ from app.models.schemas import (
     MockEvaluateRequest,
     SettingsUpdateRequest,
     SimulateUtteranceRequest,
+    TestLLMRequest,
     UpdateMemoRequest,
     UpdateNotesRequest,
     UpdateSelfIntroRequest,
@@ -301,6 +302,59 @@ async def update_settings(req: SettingsUpdateRequest) -> Dict[str, Any]:
     }
 
 
+@app.post("/api/settings/test-llm")
+async def test_llm_connection(req: TestLLMRequest) -> Dict[str, Any]:
+    from app.config import AppSettings
+    from app.services.llm_client import LLMClient
+
+    current = settings_manager.current
+    raw_key = (req.llm_api_key or "").strip()
+    # Allow testing directly with saved key when UI input is empty or masked
+    effective_key = current.llm_api_key if (not raw_key or "*" in raw_key or "•" in raw_key) else raw_key
+    effective_url = (req.llm_base_url or current.llm_base_url).strip()
+    effective_model = (req.llm_fast_model or current.llm_fast_model).strip()
+
+    if not effective_key:
+        return {"ok": False, "error": "尚未填写 API Key，请先输入后再测试。"}
+
+    temp_settings = AppSettings(
+        llm_api_key=effective_key,
+        llm_base_url=effective_url,
+        llm_fast_model=effective_model,
+        llm_deep_model=effective_model,
+    )
+    client = LLMClient(temp_settings)
+    t0 = time.perf_counter()
+    try:
+        reply = await client.complete_text(
+            messages=[{"role": "user", "content": "Reply with OK only."}],
+            model=effective_model,
+            temperature=0.0,
+            max_tokens=8,
+        )
+        latency_ms = round((time.perf_counter() - t0) * 1000)
+        return {
+            "ok": True,
+            "latency_ms": latency_ms,
+            "model": effective_model,
+            "reply": reply[:30],
+        }
+    except Exception as exc:
+        msg = str(exc)
+        low = msg.lower()
+        if "401" in msg or "authentication" in low or "invalid api key" in low:
+            hint = "API Key 无效或未启用（401），请核对是否复制完整。"
+        elif "402" in msg or "insufficient" in low or "balance" in low or "quota" in low:
+            hint = "账号余额或额度不足（402/429），请前往服务商控制台检查余额。"
+        elif "404" in msg or "model" in low and "not found" in low:
+            hint = f"模型名称「{effective_model}」不存在或 Base URL 路径有误。"
+        elif "timeout" in low or "connect" in low or "getaddrinfo" in low:
+            hint = f"无法连接到 {effective_url}，请检查网络或代理设置。"
+        else:
+            hint = f"连接失败：{msg[:160]}"
+        return {"ok": False, "error": hint}
+
+
 # ---------------- Folders (for Archive Library Drag-and-Drop) ----------------
 
 @app.get("/api/folders")
@@ -349,6 +403,7 @@ async def update_session(session_id: str, req: UpdateSessionRequest) -> dict:
         title=req.title,
         folder=req.folder,
         archived=req.archived,
+        answer_language=req.answer_language,
     )
     if not sess:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -361,6 +416,7 @@ async def update_session(session_id: str, req: UpdateSessionRequest) -> dict:
                 "title": sess.title,
                 "folder": sess.folder,
                 "archived": sess.archived,
+                "answer_language": sess.answer_language,
             },
         },
     )

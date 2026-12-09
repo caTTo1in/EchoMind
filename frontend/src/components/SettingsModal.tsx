@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, AlertCircle, X, KeyRound, Mic, Sliders } from 'lucide-react';
+import { CheckCircle2, AlertCircle, X, KeyRound, Mic, Sliders, Loader2, Wifi } from 'lucide-react';
+import { api } from '../lib/api';
 import type { AppSettings, StatusBundle } from '../types';
 
 interface Props {
@@ -12,10 +13,16 @@ interface Props {
 export const SettingsModal: React.FC<Props> = ({ open, statusBundle, onClose, onSave }) => {
   const [form, setForm] = useState<Partial<AppSettings>>({});
   const [saving, setSaving] = useState(false);
+  const [testingLlm, setTestingLlm] = useState(false);
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     if (statusBundle?.settings) {
       setForm(statusBundle.settings);
+      setTestResult(null);
     }
   }, [statusBundle, open]);
 
@@ -53,6 +60,36 @@ export const SettingsModal: React.FC<Props> = ({ open, statusBundle, onClose, on
         llm_fast_model: 'qwen2.5:7b',
         llm_deep_model: 'qwen2.5:14b',
       }));
+    }
+  };
+
+  const handleTestLlm = async () => {
+    setTestingLlm(true);
+    setTestResult(null);
+    try {
+      const res = await api.testLlm({
+        llm_api_key: form.llm_api_key,
+        llm_base_url: form.llm_base_url,
+        llm_fast_model: form.llm_fast_model,
+      });
+      if (res.ok) {
+        setTestResult({
+          ok: true,
+          message: `连接成功！模型 ${res.model} 响应正常（${res.latency_ms} ms）`,
+        });
+      } else {
+        setTestResult({
+          ok: false,
+          message: res.error || '连接测试失败，请检查 Key 与网络配置。',
+        });
+      }
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        message: `测试请求异常：${(err as Error).message}`,
+      });
+    } finally {
+      setTestingLlm(false);
     }
   };
 
@@ -122,16 +159,50 @@ export const SettingsModal: React.FC<Props> = ({ open, statusBundle, onClose, on
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="space-y-1 sm:col-span-2">
-                <span className="text-[11px] font-medium text-[#6B7280]">
-                  API Key（仅保存在本地 config.local.json）
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[#6B7280]">
+                    API Key（仅保存在本地 config.local.json）
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleTestLlm}
+                    disabled={testingLlm}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E2E5EC] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#111318] transition hover:bg-[#F5F6F8] disabled:opacity-50"
+                  >
+                    {testingLlm ? (
+                      <Loader2 className="h-3 w-3 animate-spin text-[#4F46E5]" />
+                    ) : (
+                      <Wifi className="h-3 w-3 text-[#059669]" />
+                    )}
+                    <span>{testingLlm ? '测试中...' : '测试连通性'}</span>
+                  </button>
+                </div>
                 <input
                   type="password"
                   value={form.llm_api_key || ''}
-                  onChange={(e) => setForm({ ...form, llm_api_key: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, llm_api_key: e.target.value });
+                    setTestResult(null);
+                  }}
                   placeholder="sk-..."
                   className="w-full rounded-xl border border-[#E2E5EC] bg-[#FAFBFD] px-3 py-2 text-xs text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 />
+                {testResult && (
+                  <div
+                    className={`mt-1.5 flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11.5px] font-medium ${
+                      testResult.ok
+                        ? 'bg-[#ECFDF5] text-[#047857]'
+                        : 'bg-[#FFF1F2] text-[#BE123C]'
+                    }`}
+                  >
+                    {testResult.ok ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    ) : (
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span>{testResult.message}</span>
+                  </div>
+                )}
               </label>
 
               <label className="space-y-1 sm:col-span-2">

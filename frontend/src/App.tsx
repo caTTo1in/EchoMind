@@ -213,7 +213,7 @@ function MainApp() {
   const handleUpdateSessionMeta = useCallback(
     async (
       sessionId: string,
-      patch: { title?: string; folder?: string; archived?: boolean },
+      patch: { title?: string; folder?: string; archived?: boolean; answer_language?: 'zh' | 'en' },
       noticeText?: string,
     ) => {
       try {
@@ -370,156 +370,218 @@ function MainApp() {
     [floatingKind, closeFloatingWindow],
   );
 
-  // WebSocket lifecycle
+  // WebSocket lifecycle with exponential-backoff auto-reconnect & heartbeat ping
   useEffect(() => {
     if (!session?.id) return;
+    const sessionId = session.id;
+    let disposed = false;
+    let attempt = 0;
+    let reconnectTimer: number | null = null;
+    let heartbeatTimer: number | null = null;
+    let hadDisconnect = false;
 
-    const ws = new WebSocket(api.wsUrl(session.id));
-    wsRef.current = ws;
-
-    ws.onmessage = (event) => {
-      try {
-        const msg = JSON.parse(event.data);
-        const { type, payload } = msg;
-
-        if (type === 'state_snapshot') {
-          setSession(payload as SessionState);
-        } else if (type === 'transcript_interim') {
-          const item = payload as InterimTranscript;
-          setInterim(item.text ? item : null);
-        } else if (type === 'transcript_added') {
-          const seg = payload as TranscriptSegment;
-          setInterim(null);
-          setSession((prev) => {
-            if (!prev || prev.transcripts.some((t) => t.id === seg.id)) return prev;
-            return { ...prev, transcripts: [...prev.transcripts, seg] };
-          });
-        } else if (type === 'answer_created') {
-          const card = payload as AnswerCard;
-          setSession((prev) => {
-            if (!prev || prev.answers.some((a) => a.id === card.id)) return prev;
-            return { ...prev, answers: [...prev.answers, card] };
-          });
-        } else if (type === 'answer_delta') {
-          const { id, delta } = payload as { id: string; delta: string };
-          setSession((prev) => {
-            if (!prev) return prev;
-            return {
-              ...prev,
-              answers: prev.answers.map((a) =>
-                a.id === id ? { ...a, answer: a.answer + delta } : a,
-              ),
-            };
-          });
-        } else if (type === 'answer_done') {
-          const doneCard = payload as AnswerCard;
-          setSession((prev) => {
-            if (!prev) return prev;
-            return {
-              ...prev,
-              answers: prev.answers.map((a) => (a.id === doneCard.id ? doneCard : a)),
-            };
-          });
-        } else if (type === 'critique_created') {
-          const c = payload as CritiqueCard;
-          setSession((prev) => {
-            if (!prev || prev.critiques.some((x) => x.id === c.id)) return prev;
-            return { ...prev, critiques: [...prev.critiques, c] };
-          });
-        } else if (type === 'summary_updated') {
-          const sum = payload as SummaryState;
-          setSession((prev) => (prev ? { ...prev, summary: sum } : prev));
-        } else if (type === 'document_added') {
-          const doc = payload as ContextDocument;
-          setSession((prev) => {
-            if (!prev || prev.documents.some((d) => d.id === doc.id)) return prev;
-            return { ...prev, documents: [...prev.documents, doc] };
-          });
-          refreshSessionsAndFolders();
-        } else if (type === 'document_deleted') {
-          const { id } = payload as { id: string };
-          setSession((prev) =>
-            prev ? { ...prev, documents: prev.documents.filter((d) => d.id !== id) } : prev,
-          );
-          refreshSessionsAndFolders();
-        } else if (type === 'session_updated') {
-          const { title, folder, archived } = payload as {
-            title?: string;
-            folder?: string;
-            archived?: boolean;
-          };
-          setSession((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  title: title ?? prev.title,
-                  folder: folder ?? prev.folder,
-                  archived: archived ?? prev.archived,
-                }
-              : prev,
-          );
-        } else if (type === 'memo_updated') {
-          const { memo } = payload as { memo: string };
-          setSession((prev) => (prev ? { ...prev, private_memo: memo } : prev));
-        } else if (type === 'audio_saved') {
-          const { has_audio, audio_duration_sec } = payload as {
-            has_audio: boolean;
-            audio_duration_sec: number;
-          };
-          setSession((prev) =>
-            prev ? { ...prev, has_audio, audio_duration_sec } : prev,
-          );
-          setAudioVersion((v) => v + 1);
-          refreshSessionsAndFolders();
-        } else if (type === 'chat_message_added') {
-          const chatMsg = payload as ChatMessage;
-          setSession((prev) => {
-            if (!prev) return prev;
-            const list = prev.chat_messages || [];
-            if (list.some((m) => m.id === chatMsg.id)) return prev;
-            return { ...prev, chat_messages: [...list, chatMsg] };
-          });
-        } else if (type === 'chat_delta') {
-          const { id, delta } = payload as { id: string; delta: string };
-          setSession((prev) => {
-            if (!prev) return prev;
-            return {
-              ...prev,
-              chat_messages: (prev.chat_messages || []).map((m) =>
-                m.id === id ? { ...m, content: m.content + delta } : m,
-              ),
-            };
-          });
-        } else if (type === 'chat_done') {
-          const doneMsg = payload as ChatMessage;
-          setSession((prev) => {
-            if (!prev) return prev;
-            return {
-              ...prev,
-              chat_messages: (prev.chat_messages || []).map((m) =>
-                m.id === doneMsg.id ? doneMsg : m,
-              ),
-            };
-          });
-        } else if (type === 'report_ready') {
-          const { report } = payload as { report: string };
-          setSession((prev) =>
-            prev ? { ...prev, final_report: report, is_active: false, archived: true } : prev,
-          );
-          refreshSessionsAndFolders();
-        } else if (type === 'audio_level') {
-          setAudioLevel((payload as { rms: number }).rms || 0);
-        } else if (type === 'system_notice') {
-          pushNotice(payload.level || 'info', payload.message);
-        }
-      } catch {
-        // ignore
+    const clearTimers = () => {
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (heartbeatTimer !== null) {
+        window.clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
       }
     };
 
+    const connect = () => {
+      if (disposed) return;
+      const ws = new WebSocket(api.wsUrl(sessionId));
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (disposed) {
+          ws.close();
+          return;
+        }
+        attempt = 0;
+        if (hadDisconnect) {
+          hadDisconnect = false;
+          pushNotice('info', '实时引擎连接已自动恢复');
+        }
+        heartbeatTimer = window.setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ping' }));
+          }
+        }, 25000);
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          const { type, payload } = msg;
+
+          if (type === 'state_snapshot') {
+            setSession(payload as SessionState);
+          } else if (type === 'transcript_interim') {
+            const item = payload as InterimTranscript;
+            setInterim(item.text ? item : null);
+          } else if (type === 'transcript_added') {
+            const seg = payload as TranscriptSegment;
+            setInterim(null);
+            setSession((prev) => {
+              if (!prev || prev.transcripts.some((t) => t.id === seg.id)) return prev;
+              return { ...prev, transcripts: [...prev.transcripts, seg] };
+            });
+          } else if (type === 'answer_created') {
+            const card = payload as AnswerCard;
+            setSession((prev) => {
+              if (!prev || prev.answers.some((a) => a.id === card.id)) return prev;
+              return { ...prev, answers: [...prev.answers, card] };
+            });
+          } else if (type === 'answer_delta') {
+            const { id, delta } = payload as { id: string; delta: string };
+            setSession((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                answers: prev.answers.map((a) =>
+                  a.id === id ? { ...a, answer: a.answer + delta } : a,
+                ),
+              };
+            });
+          } else if (type === 'answer_done') {
+            const doneCard = payload as AnswerCard;
+            setSession((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                answers: prev.answers.map((a) => (a.id === doneCard.id ? doneCard : a)),
+              };
+            });
+          } else if (type === 'critique_created') {
+            const c = payload as CritiqueCard;
+            setSession((prev) => {
+              if (!prev || prev.critiques.some((x) => x.id === c.id)) return prev;
+              return { ...prev, critiques: [...prev.critiques, c] };
+            });
+          } else if (type === 'summary_updated') {
+            const sum = payload as SummaryState;
+            setSession((prev) => (prev ? { ...prev, summary: sum } : prev));
+          } else if (type === 'document_added') {
+            const doc = payload as ContextDocument;
+            setSession((prev) => {
+              if (!prev || prev.documents.some((d) => d.id === doc.id)) return prev;
+              return { ...prev, documents: [...prev.documents, doc] };
+            });
+            refreshSessionsAndFolders();
+          } else if (type === 'document_deleted') {
+            const { id } = payload as { id: string };
+            setSession((prev) =>
+              prev ? { ...prev, documents: prev.documents.filter((d) => d.id !== id) } : prev,
+            );
+            refreshSessionsAndFolders();
+          } else if (type === 'session_updated') {
+            const { title, folder, archived, answer_language } = payload as {
+              title?: string;
+              folder?: string;
+              archived?: boolean;
+              answer_language?: 'zh' | 'en';
+            };
+            setSession((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    title: title ?? prev.title,
+                    folder: folder ?? prev.folder,
+                    archived: archived ?? prev.archived,
+                    answer_language: answer_language ?? prev.answer_language,
+                  }
+                : prev,
+            );
+          } else if (type === 'memo_updated') {
+            const { memo } = payload as { memo: string };
+            setSession((prev) => (prev ? { ...prev, private_memo: memo } : prev));
+          } else if (type === 'audio_saved') {
+            const { has_audio, audio_duration_sec } = payload as {
+              has_audio: boolean;
+              audio_duration_sec: number;
+            };
+            setSession((prev) =>
+              prev ? { ...prev, has_audio, audio_duration_sec } : prev,
+            );
+            setAudioVersion((v) => v + 1);
+            refreshSessionsAndFolders();
+          } else if (type === 'chat_message_added') {
+            const chatMsg = payload as ChatMessage;
+            setSession((prev) => {
+              if (!prev) return prev;
+              const list = prev.chat_messages || [];
+              if (list.some((m) => m.id === chatMsg.id)) return prev;
+              return { ...prev, chat_messages: [...list, chatMsg] };
+            });
+          } else if (type === 'chat_delta') {
+            const { id, delta } = payload as { id: string; delta: string };
+            setSession((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                chat_messages: (prev.chat_messages || []).map((m) =>
+                  m.id === id ? { ...m, content: m.content + delta } : m,
+                ),
+              };
+            });
+          } else if (type === 'chat_done') {
+            const doneMsg = payload as ChatMessage;
+            setSession((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                chat_messages: (prev.chat_messages || []).map((m) =>
+                  m.id === doneMsg.id ? doneMsg : m,
+                ),
+              };
+            });
+          } else if (type === 'report_ready') {
+            const { report } = payload as { report: string };
+            setSession((prev) =>
+              prev ? { ...prev, final_report: report, is_active: false, archived: true } : prev,
+            );
+            refreshSessionsAndFolders();
+          } else if (type === 'audio_level') {
+            setAudioLevel((payload as { rms: number }).rms || 0);
+          } else if (type === 'system_notice') {
+            pushNotice(payload.level || 'info', payload.message);
+          }
+        } catch {
+          // ignore
+        }
+      };
+
+      ws.onclose = () => {
+        if (heartbeatTimer !== null) {
+          window.clearInterval(heartbeatTimer);
+          heartbeatTimer = null;
+        }
+        if (wsRef.current === ws) wsRef.current = null;
+        if (disposed) return;
+        hadDisconnect = true;
+        const delayMs = Math.min(12000, 1000 * Math.pow(2, attempt));
+        attempt += 1;
+        reconnectTimer = window.setTimeout(connect, delayMs);
+      };
+
+      ws.onerror = () => {
+        ws.close();
+      };
+    };
+
+    connect();
+
     return () => {
-      ws.close();
-      wsRef.current = null;
+      disposed = true;
+      clearTimers();
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
     };
   }, [session?.id, pushNotice, refreshSessionsAndFolders]);
 
@@ -731,6 +793,7 @@ function MainApp() {
     stopCapture,
     handleStartCapture,
     handleForceAnswer,
+    handleUpdateSessionMeta,
     pushNotice,
   });
   hotkeyCtxRef.current = {
@@ -741,6 +804,7 @@ function MainApp() {
     stopCapture,
     handleStartCapture,
     handleForceAnswer,
+    handleUpdateSessionMeta,
     pushNotice,
   };
 
@@ -773,6 +837,17 @@ function MainApp() {
       if (action === 'toggle_memo') {
         if (ctx.session) {
           window.electronAPI?.toggleMemoWindow(ctx.session.id);
+        }
+        return;
+      }
+      if (action === 'toggle_lang') {
+        if (ctx.session) {
+          const nextLang = ctx.session.answer_language === 'en' ? 'zh' : 'en';
+          void ctx.handleUpdateSessionMeta(
+            ctx.session.id,
+            { answer_language: nextLang },
+            nextLang === 'en' ? '已切换为英文面试提词 (EN)' : '已切换为中文面试提词',
+          );
         }
         return;
       }
@@ -824,6 +899,13 @@ function MainApp() {
             onStopCapture={stopCapture}
             onSendManual={handleSendManual}
             onForceAnswer={handleForceAnswer}
+            onChangeAnswerLanguage={(lang) =>
+              handleUpdateSessionMeta(
+                session.id,
+                { answer_language: lang },
+                lang === 'en' ? '已切换为英文面试提词 (EN)' : '已切换为中文面试提词',
+              )
+            }
             onSaveMemo={handleSaveMemo}
             onBackToPrep={closeFloatingWindow}
             onFinishReport={handleFinishReport}
@@ -916,6 +998,13 @@ function MainApp() {
               onRenameSession={(title) =>
                 handleUpdateSessionMeta(session.id, { title }, `面试标题已更新为「${title}」`)
               }
+              onChangeAnswerLanguage={(lang) =>
+                handleUpdateSessionMeta(
+                  session.id,
+                  { answer_language: lang },
+                  lang === 'en' ? '已切换为英文面试提词 (EN)' : '已切换为中文面试提词',
+                )
+              }
               onSaveMemo={handleSaveMemo}
               onGenerateSelfIntro={handleGenerateSelfIntro}
               onSaveSelfIntro={handleSaveSelfIntro}
@@ -1006,6 +1095,13 @@ function MainApp() {
               onStopCapture={stopCapture}
               onSendManual={handleSendManual}
               onForceAnswer={handleForceAnswer}
+              onChangeAnswerLanguage={(lang) =>
+                handleUpdateSessionMeta(
+                  session.id,
+                  { answer_language: lang },
+                  lang === 'en' ? '已切换为英文面试提词 (EN)' : '已切换为中文面试提词',
+                )
+              }
               onSaveMemo={handleSaveMemo}
               onBackToPrep={closeFloatingWindow}
               onFinishReport={handleFinishReport}

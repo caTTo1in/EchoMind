@@ -109,6 +109,7 @@ export interface SessionState {
   is_active: boolean;
   archived?: boolean;
   folder?: string;
+  answer_language?: 'zh' | 'en';
   documents: ContextDocument[];
   transcripts: TranscriptSegment[];
   answers: AnswerCard[];

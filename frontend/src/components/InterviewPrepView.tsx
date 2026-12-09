@@ -36,6 +36,7 @@ interface Props {
   onUploadDoc: (category: DocCategory, file: File) => Promise<void>;
   onDeleteDoc: (docId: string) => Promise<void>;
   onRenameSession: (title: string) => Promise<void>;
+  onChangeAnswerLanguage: (lang: 'zh' | 'en') => Promise<void>;
   onSaveMemo: (memo: string) => Promise<void>;
   onGenerateSelfIntro: () => Promise<SelfIntroResult | null>;
   onSaveSelfIntro: (patch: Partial<SelfIntroResult>) => Promise<SelfIntroResult | null>;
@@ -56,6 +57,7 @@ export const InterviewPrepView: React.FC<Props> = ({
   onUploadDoc,
   onDeleteDoc,
   onRenameSession,
+  onChangeAnswerLanguage,
   onSaveMemo,
   onGenerateSelfIntro,
   onSaveSelfIntro,
@@ -329,6 +331,35 @@ export const InterviewPrepView: React.FC<Props> = ({
         </div>
 
         <div className="app-no-drag flex items-center gap-2">
+          {/* ZH / EN Real-Time Interview Answer Language Switch */}
+          <div
+            className="em-tray inline-flex items-center rounded-full p-[2px] text-[11px]"
+            title="切换面试实时提词与追问预警的输出语言 (全局快捷键 Alt+Shift+L)"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeAnswerLanguage('zh')}
+              className={`cursor-pointer rounded-full px-2.5 py-1 font-medium transition ${
+                (session.answer_language || 'zh') === 'zh'
+                  ? 'bg-[#14151A] text-white shadow-2xs'
+                  : 'text-[#667085] hover:text-[#14151A]'
+              }`}
+            >
+              中文
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeAnswerLanguage('en')}
+              className={`cursor-pointer rounded-full px-2.5 py-1 font-medium transition ${
+                session.answer_language === 'en'
+                  ? 'bg-[#14151A] text-white shadow-2xs'
+                  : 'text-[#667085] hover:text-[#14151A]'
+              }`}
+            >
+              EN
+            </button>
+          </div>
+
           <button
             onClick={() => setShowExtraBox((v) => !v)}
             className="em-btn em-btn-soft px-3 py-1.5 text-xs"
