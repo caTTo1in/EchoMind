@@ -32,11 +32,16 @@ from app.models.schemas import (
 )
 from app.services.agent_engine import agent_engine
 from app.services.asr.factory import asr_registry
+from app.services.audio_importer import decode_audio_to_16k_mono_pcm16, segment_audio_pcm16
 from app.services.audio_recorder import audio_recorder
 from app.services.doc_parser import parse_file_bytes
 from app.services.llm_client import close_llm_clients
 from app.services.session_store import session_store
-from app.services.system_audio import WindowsDualTrackCapturer, check_system_audio_support
+from app.services.system_audio import (
+    WindowsDualTrackCapturer,
+    check_system_audio_support,
+    list_audio_devices,
+)
 from app.services.vad import UtteranceSegmenter, vad_status_info
 
 
@@ -353,6 +358,11 @@ async def test_llm_connection(req: TestLLMRequest) -> Dict[str, Any]:
         else:
             hint = f"连接失败：{msg[:160]}"
         return {"ok": False, "error": hint}
+
+
+@app.get("/api/audio-devices")
+async def get_audio_devices() -> Dict[str, Any]:
+    return list_audio_devices()
 
 
 # ---------------- Folders (for Archive Library Drag-and-Drop) ----------------
@@ -742,6 +752,81 @@ async def get_session_audio(session_id: str):
     return FileResponse(path=str(path), media_type="audio/wav", filename=f"{sess.title}.wav")
 
 
+@app.post("/api/sessions/{session_id}/audio/import")
+async def import_audio_file(session_id: str, file: UploadFile = File(...)) -> dict:
+    """
+    Imports a local audio recording (.wav natively, or .mp3/.m4a/.ogg/.flac via ffmpeg),
+    segments with Silero neural VAD, transcribes offline via local SenseVoice (or configured ASR),
+    persists playback WAV, and automatically updates structured course/interview minutes.
+    """
+    from app.models.schemas import TranscriptSegment
+
+    sess = session_store.get(session_id)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="上传的音频文件为空")
+
+    filename = file.filename or "imported.wav"
+    try:
+        pcm16 = await asyncio.to_thread(decode_audio_to_16k_mono_pcm16, filename, raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if len(pcm16) < 3200:
+        raise HTTPException(status_code=400, detail="音频时长过短，无法识别")
+
+    # Save imported PCM into session's WAV for in-app playback
+    audio_recorder.append_pcm16(session_id, pcm16)
+    dur = _finalize_recorded_audio(session_id)
+    await hub.broadcast(
+        session_id,
+        {"type": "audio_saved", "payload": {"has_audio": True, "audio_duration_sec": dur}},
+    )
+
+    # Segment with Silero VAD and transcribe all speech segments
+    speech_chunks = await asyncio.to_thread(segment_audio_pcm16, pcm16)
+    settings = settings_manager.current
+    asr = asr_registry.get(settings)
+    label = _speaker_label_for(sess.mode.value, "speaker")
+
+    added_segments = []
+    for chunk in speech_chunks:
+        try:
+            text = (await asr.transcribe_pcm16(chunk, sample_rate=16000)).strip()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"离线转写失败: {exc}") from exc
+        if not _is_meaningful_utterance(text):
+            continue
+        seg = TranscriptSegment(
+            speaker="speaker",
+            speaker_label=label,
+            text=text,
+            source="audio_import",
+        )
+        sess.transcripts.append(seg)
+        added_segments.append(seg)
+        await hub.broadcast(session_id, {"type": "transcript_added", "payload": seg.model_dump()})
+
+    session_store.save(sess)
+
+    # Refresh structured minutes automatically in background if LLM is configured
+    if added_segments and settings.llm_api_key:
+        async def _bcast(msg: Dict[str, Any]) -> None:
+            await hub.broadcast(session_id, msg)
+
+        asyncio.create_task(agent_engine._update_summary(sess, _bcast))
+
+    return {
+        "imported": True,
+        "filename": filename,
+        "duration_sec": dur,
+        "segments_added": len(added_segments),
+    }
+
+
 @app.post("/api/sessions/{session_id}/report")
 async def finish_and_generate_report(session_id: str) -> dict:
     sess = session_store.get(session_id)
@@ -821,7 +906,12 @@ async def start_system_audio(
         rms_threshold=settings.vad_rms_threshold,
         silence_ms=settings.vad_silence_ms,
     )
-    capturer.start(include_loopback=include_loopback, include_mic=include_mic)
+    capturer.start(
+        include_loopback=include_loopback,
+        include_mic=include_mic,
+        loopback_device_name=settings.audio_loopback_device,
+        mic_device_name=settings.audio_mic_device,
+    )
     active_capturers[session_id] = capturer
     await hub.broadcast(
         session_id,

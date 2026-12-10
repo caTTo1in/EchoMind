@@ -38,6 +38,89 @@ let mainWindow = null;
 let memoWindow = null;
 let backendProc = null;
 
+const DEFAULT_HOTKEYS = {
+  toggle_hud: 'Alt+Shift+H',
+  answer_latest: 'Alt+Shift+A',
+  toggle_record: 'Alt+Shift+R',
+  toggle_memo: 'Alt+Shift+M',
+  toggle_focus: 'Alt+Shift+F',
+  toggle_lang: 'Alt+Shift+L',
+  scroll_up: 'Alt+Shift+Up',
+  scroll_down: 'Alt+Shift+Down',
+};
+let currentHotkeys = { ...DEFAULT_HOTKEYS };
+
+function hotkeysFilePath() {
+  return path.join(app.getPath('userData'), 'hotkeys.json');
+}
+
+function loadSavedHotkeys() {
+  try {
+    const p = hotkeysFilePath();
+    if (fs.existsSync(p)) {
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        currentHotkeys = { ...DEFAULT_HOTKEYS, ...parsed };
+      }
+    }
+  } catch (err) {
+    log(`Failed to load hotkeys: ${err.message}`);
+  }
+}
+
+function saveHotkeys(map) {
+  try {
+    const p = hotkeysFilePath();
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, JSON.stringify(map, null, 2), 'utf8');
+  } catch (err) {
+    log(`Failed to save hotkeys: ${err.message}`);
+  }
+}
+
+function applyGlobalHotkeys(map) {
+  globalShortcut.unregisterAll();
+  const next = { ...DEFAULT_HOTKEYS };
+  for (const key of Object.keys(DEFAULT_HOTKEYS)) {
+    const val = map && typeof map[key] === 'string' ? map[key].trim() : DEFAULT_HOTKEYS[key];
+    next[key] = val;
+  }
+
+  const failed = [];
+  for (const [action, accelerator] of Object.entries(next)) {
+    if (!accelerator) continue;
+    try {
+      const ok = globalShortcut.register(accelerator, () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        if (action === 'toggle_hud') {
+          if (mainWindow.isVisible()) {
+            mainWindow.hide();
+            if (memoWindow && !memoWindow.isDestroyed()) memoWindow.hide();
+          } else {
+            mainWindow.showInactive();
+            if (memoWindow && !memoWindow.isDestroyed()) memoWindow.showInactive();
+          }
+        } else {
+          mainWindow.webContents.send('app:hotkey', action);
+        }
+      });
+      if (!ok) {
+        failed.push({ action, accelerator });
+      }
+    } catch (err) {
+      log(`Hotkey register error (${action} -> ${accelerator}): ${err.message}`);
+      failed.push({ action, accelerator });
+    }
+  }
+
+  currentHotkeys = next;
+  saveHotkeys(currentHotkeys);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('hotkeys:updated', currentHotkeys);
+  }
+  return { ok: failed.length === 0, hotkeys: currentHotkeys, failed };
+}
+
 function checkBackendHealth() {
   return new Promise((resolve) => {
     const req = http.get(
@@ -238,41 +321,23 @@ function toggleMemoWindow(sessionId) {
 
 app.whenReady().then(async () => {
   log('app.whenReady fired');
+  loadSavedHotkeys();
   await ensureBackendRunning();
   createWindow();
+  applyGlobalHotkeys(currentHotkeys);
 
-  globalShortcut.register('Alt+Shift+H', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isVisible()) {
-      mainWindow.hide();
-      if (memoWindow && !memoWindow.isDestroyed()) memoWindow.hide();
-    } else {
-      mainWindow.showInactive();
-      if (memoWindow && !memoWindow.isDestroyed()) memoWindow.showInactive();
-    }
+  ipcMain.handle('hotkeys:get', () => ({
+    hotkeys: currentHotkeys,
+    defaults: DEFAULT_HOTKEYS,
+  }));
+
+  ipcMain.handle('hotkeys:set', (_event, nextMap) => {
+    return applyGlobalHotkeys(nextMap);
   });
 
-  // Global keyboard shortcuts for hands-free desktop operation without moving the mouse
-  const hotkeyMap = [
-    ['Alt+Shift+A', 'answer_latest'],
-    ['Alt+Shift+R', 'toggle_record'],
-    ['Alt+Shift+M', 'toggle_memo'],
-    ['Alt+Shift+F', 'toggle_focus'],
-    ['Alt+Shift+L', 'toggle_lang'],
-    ['Alt+Shift+Up', 'scroll_up'],
-    ['Alt+Shift+Down', 'scroll_down'],
-  ];
-  for (const [accelerator, action] of hotkeyMap) {
-    try {
-      globalShortcut.register(accelerator, () => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('app:hotkey', action);
-        }
-      });
-    } catch (err) {
-      log(`Hotkey register warning (${accelerator}): ${err.message}`);
-    }
-  }
+  ipcMain.handle('hotkeys:reset', () => {
+    return applyGlobalHotkeys(DEFAULT_HOTKEYS);
+  });
 
   ipcMain.on('window:set-mode', (event, mode) => {
     if (!mainWindow || event.sender !== mainWindow.webContents) return;

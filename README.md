@@ -4,13 +4,15 @@
 
 **面向课堂学习与面试备考的开源实时听写、结构化总结与智能应答桌面副驾驶（Desktop Copilot）**
 
+<p align="center"><b>简体中文</b> | <a href="./README_EN.md">English</a></p>
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-14151A.svg)](./LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 [![React 19 + TypeScript](https://img.shields.io/badge/React-19%20%7C%20TS-0F5E59.svg)](https://react.dev/)
 [![Electron Desktop](https://img.shields.io/badge/Desktop-Electron%20Transparent%20HUD-4F46E5.svg)](https://www.electronjs.org/)
-[![Local ASR](https://img.shields.io/badge/ASR-SenseVoice%20Offline%20Free-059669.svg)](https://github.com/k2-fsa/sherpa-onnx)
+[![Local ASR](https://img.shields.io/badge/ASR-SenseVoice%20%2B%20Silero%20VAD-059669.svg)](https://github.com/k2-fsa/sherpa-onnx)
 
-**零语音识别费用（本地免费离线逐字转写） · 双轨音频内录 · 液态玻璃半透明悬浮小窗 · 全局快捷键操作**
+**零语音识别费用（本地免费离线逐字转写） · Silero 神经 VAD 断句 · 双轨内录 & 离线录音导入 · 液态玻璃透明悬浮窗 · 自定义全局快捷键**
 
 </div>
 
@@ -33,16 +35,19 @@
 ![课堂模式工作台](docs/images/01-classroom.png)
 
 - **高密度连续听写流（左侧）**：
-  - 支持 **本地免费离线 SenseVoice（`sherpa-onnx`）** 逐字实时流式预览，自动合并短句成连贯段落，无冗余碎片格子；
+  - 支持 **本地免费离线 SenseVoice（`sherpa-onnx`）+ Silero 神经网络 VAD** 精准断句（抗风扇/键盘噪声，自动防声学回声重复）与逐字实时流式预览，自动合并短句成连贯段落，无冗余碎片格子；
   - 检测到易混概念、隐含假设或值得追问的知识点时，直接在对应段落下方内嵌简洁的 **`? 疑问胶囊`**，点击 **`回答`** 即可在听写流就地流式展开精炼答案，并可一键 **`+ 记入笔记`**。
+- **离线录音文件批量导入（顶栏「导入录音」按钮）**：
+  - 课后或会后手头有录音文件？一键导入 `.wav`（原生免依赖解析）或 `.mp3` / `.m4a` / `.aac` / `.ogg` / `.flac` / `.webm`（本机装有 `ffmpeg` 时自动解码），自动执行 **Silero 神经 VAD 切段 + 本地免费 SenseVoice 批量转写**、自动保存可回放音频并生成结构化课程纪要。
 - **随堂笔记 / AI Chat（右上）**：
   - 自由记录随堂灵感与重点公式（自动持久化），随时切换 **`AI Chat`** 标签基于当前课堂上下文、课件与纪要向 AI 自由追问。
 - **实时结构化课程纪要（右下）**：
   - 随听写推进自动维护滚动上下文记忆，并整理为清晰的 Markdown 分节纪要（核心原理、风险点、工程对策等）。
 - **课件上传与原文件直开（顶栏「课件」按钮）**：
   - 支持上传 `.pptx` / `.pdf` / `.docx` / `.md` / `.txt` 课件与补充笔记，上传后既供 AI 检索问答，也可直接点击用本机 PowerPoint / Word / PDF 阅读器打开原文件。
-- **全场景收音与网课小窗（底部悬浮坞）**：
-  - 支持 **Windows 原生 WASAPI 双轨内录**（同时采集电脑网课声音 + 麦克风，自动区分主讲与自己）、独立麦克风、浏览器内录，并自动保存录音支持进度条回放；
+- **全场景双轨收音、设备自选与网课小窗（底部悬浮坞）**：
+  - 支持 **Windows 原生 WASAPI 双轨内录**（同时采集电脑网课声音 + 麦克风，自动区分主讲与自己，并实时混音保存完整双轨 WAV 录音支持进度条回放）；
+  - 多耳机/蓝牙/外接声卡用户可在设置中**手动指定内录扬声器与麦克风设备**，音频设备热插拔断连时自动提示；
   - 看全屏网课时点击右上角 **`网课小窗`** 可将窗口收缩置顶悬浮在屏幕角落。
 
 ---
@@ -80,9 +85,11 @@
 - **一键共享面试音频**：
   - 底部精简为 **`共享面试音频`**（同时开启系统音频采集面试官 + 麦克风采集自己）+ 📁 备忘录 + **`结束复盘`**。
 
-#### 全局键盘快捷键（无需移动鼠标点击）
+#### 全局键盘快捷键（支持在设置页一键自定义）
 
-| 快捷键 | 功能说明 |
+所有快捷键均可在右上角 **「设置 → 全局快捷键自定义」** 中点击录制修改、实时检测系统占用冲突并一键恢复默认，以下为默认键位：
+
+| 默认快捷键 | 功能说明 |
 | :--- | :--- |
 | `Alt + Shift + A` | 立即对最近一句听写内容触发 AI 回答 |
 | `Alt + Shift + R` | 一键开启 / 停止「共享面试音频」（双轨收音） |
@@ -111,14 +118,18 @@
 
 ![系统与模型设置](docs/images/05-settings.png)
 
-- **大模型可插拔（兼容所有 OpenAI 格式接口）**：
+- **大模型可插拔 + 一键连通性测试（兼容所有 OpenAI 格式接口）**：
   - 内置 **DeepSeek**、**OpenAI**、**本地 Ollama** 一键预设，也可填入硅基流动、通义千问、Kimi 等任意兼容 Base URL；
-  - 支持分别指定快通道模型（意图路由 / 实时应答）与深度模型（疑问分析 / 复盘报告）。
+  - 支持分别指定快通道模型（意图路由 / 实时应答）与深度模型（疑问分析 / 复盘报告），内置长连接池复用大幅降低首字延迟；
+  - 提供 **`测试连接`** 按钮，一键验证 Key、Base URL 与模型名是否可用并显示实时往返延迟（ms），排查配置零门槛。
 - **语音转文字（ASR）三档自由切换**：
-  - **本地离线识别（推荐，免费）**：基于 `sherpa-onnx` + `SenseVoiceSmall int8` 模型，纯 CPU 约 100ms 即可完成 3 秒音频解码，支持中/英/日/韩/粤语自动识别与逐字流式预览，**零语音 API 费用**；
+  - **本地离线识别（推荐，免费）**：基于 `sherpa-onnx` + `SenseVoiceSmall int8` 模型（启动自动后台预热）与 **Silero 神经 VAD**，纯 CPU 约 100ms 即可完成 3 秒音频解码，支持中/英/日/韩/粤语自动识别与逐字流式预览，**零语音 API 费用**；
   - **云端 API 识别**：兼容 OpenAI Whisper、硅基流动 SenseVoice 等音频转写接口；
   - **纯文本调试**：无需语音模型即可手动输入文字完整体验所有 Agent 能力。
-- **触发灵敏度调节**：可分别微调「提问检测灵敏度」与「主动疑问 / 追问预警灵敏度」。
+- **音频采集设备自选 & 全局快捷键自定义**：
+  - 支持手动指定 Windows WASAPI 内录扬声器与麦克风设备（支持一键刷新设备列表），完美适配蓝牙耳机、虚拟声卡与外置麦；
+  - 桌面端支持在设置页点击录制修改全部 8 个全局快捷键，实时提示系统快捷键冲突并自动持久化到本地。
+- **触发灵敏度调节 & 断线自动重连**：可分别微调「提问检测灵敏度」与「主动疑问 / 追问预警灵敏度」；内置 WebSocket 25 秒心跳保活与指数退避自动重连，长网课稳如磐石。
 
 ---
 
@@ -126,15 +137,15 @@
 
 ```mermaid
 flowchart LR
-    A["双轨音频输入<br/>Windows WASAPI / 麦克风"] --> B["VAD 语音断句<br/>+ 420ms 滑窗预览"]
+    A["双轨音频 / 离线录音<br/>Windows WASAPI / 麦克风 / WAV·MP3"] --> B["Silero 神经 VAD 断句<br/>+ 420ms 滑窗预览 + 回声去重"]
     B --> C["可插拔 ASR<br/>本地 SenseVoice / 云端 API"]
-    C --> D["快通道 Agent<br/>意图路由 + 流式应答"]
+    C --> D["快通道 Agent<br/>意图路由 + 连接池流式应答"]
     C --> E["慢通道 Agent<br/>主动疑问 / 追问预警 / 滚动纪要"]
     F["上下文知识库<br/>课件 / JD / 简历 / 自我介绍 / STAR 闪卡"] --> D
     F --> E
-    D --> G["FastAPI WebSocket 实时推送"]
+    D --> G["FastAPI WebSocket 实时推送<br/>心跳保活 + 断线自动重连"]
     E --> G
-    G --> H["Electron 桌面应用<br/>P2 顶部标签栏 + 液态玻璃 HUD + 独立备忘录"]
+    G --> H["Electron 桌面应用<br/>液态玻璃 HUD + 独立备忘录 + 自定义快捷键"]
 ```
 
 ### 目录结构
@@ -149,12 +160,13 @@ EchoMind/
 │   │   └── services/
 │   │       ├── agent_engine.py  # 路由 / 实时应答 / 疑问 / 追问 / 纪要 / 模拟面试
 │   │       ├── doc_parser.py    # PDF / DOCX / PPTX / MD 解析与检索
-│   │       ├── llm_client.py    # OpenAI 兼容异步流式客户端
-│   │       ├── system_audio.py  # Windows 原生 WASAPI 双轨内录
-│   │       ├── audio_recorder.py# 实时 WAV 录音存储
+│   │       ├── llm_client.py    # OpenAI 兼容异步流式客户端（连接池复用 + 连通测试）
+│   │       ├── system_audio.py  # Windows 原生 WASAPI 双轨内录与设备枚举
+│   │       ├── audio_importer.py# 离线录音解码（原生 WAV / ffmpeg）与批量转写切段
+│   │       ├── audio_recorder.py# 实时双轨混音 WAV 录音存储
 │   │       ├── session_store.py # 本地 JSON 会话、文件夹与原文件持久化
-│   │       ├── vad.py           # 能量 VAD 实时断句与流式滑窗
-│   │       └── asr/             # 可插拔 ASR（sherpa-onnx / Cloud Whisper / Mock）
+│   │       ├── vad.py           # Silero 神经 VAD 实时断句、流式滑窗与能量兜底
+│   │       └── asr/             # 可插拔 ASR（sherpa-onnx 后台预热 / Cloud Whisper / Mock）
 │   ├── scripts/download_local_asr.py  # 一键下载免费本地 SenseVoice 模型
 │   └── requirements.txt
 ├── frontend/                    # React 19 + TypeScript + Vite + Tailwind CSS v4

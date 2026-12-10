@@ -20,7 +20,18 @@ import {
   Check,
   Keyboard,
 } from 'lucide-react';
-import type { InterimTranscript, SessionState, StatusBundle } from '../types';
+import type { HotkeyMap, InterimTranscript, SessionState, StatusBundle } from '../types';
+
+const DEFAULT_HUD_HOTKEYS: HotkeyMap = {
+  toggle_hud: 'Alt+Shift+H',
+  answer_latest: 'Alt+Shift+A',
+  toggle_record: 'Alt+Shift+R',
+  toggle_memo: 'Alt+Shift+M',
+  toggle_focus: 'Alt+Shift+F',
+  toggle_lang: 'Alt+Shift+L',
+  scroll_up: 'Alt+Shift+Up',
+  scroll_down: 'Alt+Shift+Down',
+};
 import { MarkdownLite } from './MarkdownLite';
 
 interface Props {
@@ -71,7 +82,17 @@ export const InterviewHudView: React.FC<Props> = ({
   const [frostTheme, setFrostTheme] = useState<'dark' | 'light'>('dark');
   const [focusMode, setFocusMode] = useState(false);
   const [showHotkeys, setShowHotkeys] = useState(false);
+  const [hotkeys, setHotkeys] = useState<HotkeyMap>(DEFAULT_HUD_HOTKEYS);
   const [showTranscript, setShowTranscript] = useState(true);
+
+  useEffect(() => {
+    window.electronAPI?.getHotkeys?.().then((res) => {
+      if (res?.hotkeys) setHotkeys(res.hotkeys);
+    });
+    return window.electronAPI?.onHotkeysUpdated?.((next) => {
+      if (next) setHotkeys(next);
+    });
+  }, []);
   const [manualText, setManualText] = useState('');
   const answerFeedRef = useRef<HTMLDivElement | null>(null);
 
@@ -369,12 +390,12 @@ export const InterviewHudView: React.FC<Props> = ({
                   : 'border-white/[0.08] text-white/70'
               }`}
             >
-              <span><kbd className="rounded bg-white/15 px-1 font-mono">Alt+Shift+A</kbd> 回答</span>
-              <span><kbd className="rounded bg-white/15 px-1 font-mono">R</kbd> 音频</span>
-              <span><kbd className="rounded bg-white/15 px-1 font-mono">M</kbd> 备忘</span>
-              <span><kbd className="rounded bg-white/15 px-1 font-mono">↑↓</kbd> 滚动</span>
-              <span><kbd className="rounded bg-white/15 px-1 font-mono">F</kbd> 展开</span>
-              <span><kbd className="rounded bg-white/15 px-1 font-mono">H</kbd> 显隐</span>
+              <span><kbd className="rounded bg-white/15 px-1 font-mono">{hotkeys.answer_latest}</kbd> 回答</span>
+              <span><kbd className="rounded bg-white/15 px-1 font-mono">{hotkeys.toggle_record}</kbd> 音频</span>
+              <span><kbd className="rounded bg-white/15 px-1 font-mono">{hotkeys.toggle_memo}</kbd> 备忘</span>
+              <span><kbd className="rounded bg-white/15 px-1 font-mono">{hotkeys.toggle_lang}</kbd> 中英</span>
+              <span><kbd className="rounded bg-white/15 px-1 font-mono">{hotkeys.toggle_focus}</kbd> 展开</span>
+              <span><kbd className="rounded bg-white/15 px-1 font-mono">{hotkeys.toggle_hud}</kbd> 显隐</span>
             </div>
           </div>
         )}
@@ -388,13 +409,13 @@ export const InterviewHudView: React.FC<Props> = ({
                 : 'border-white/[0.12] bg-black/30 text-white/85'
             }`}
           >
-            <div><kbd className="rounded bg-white/15 px-1 font-mono">Alt+Shift+A</kbd> 回答最新一句</div>
-            <div><kbd className="rounded bg-white/15 px-1 font-mono">Alt+Shift+R</kbd> 开关共享音频</div>
-            <div><kbd className="rounded bg-white/15 px-1 font-mono">Alt+Shift+M</kbd> 开关备忘录</div>
-            <div><kbd className="rounded bg-white/15 px-1 font-mono">Alt+Shift+F</kbd> 切换专注模式</div>
-            <div><kbd className="rounded bg-white/15 px-1 font-mono">Alt+Shift+↑↓</kbd> 滚动回答</div>
-            <div><kbd className="rounded bg-white/15 px-1 font-mono">Alt+Shift+H</kbd> 显隐小窗</div>
-            <div><kbd className="rounded bg-white/15 px-1 font-mono">Alt+Shift+L</kbd> 切换中/英提词</div>
+            <div><kbd className="rounded bg-white/15 px-1 font-mono">{hotkeys.answer_latest}</kbd> 回答最新一句</div>
+            <div><kbd className="rounded bg-white/15 px-1 font-mono">{hotkeys.toggle_record}</kbd> 开关共享音频</div>
+            <div><kbd className="rounded bg-white/15 px-1 font-mono">{hotkeys.toggle_memo}</kbd> 开关备忘录</div>
+            <div><kbd className="rounded bg-white/15 px-1 font-mono">{hotkeys.toggle_focus}</kbd> 切换专注模式</div>
+            <div><kbd className="rounded bg-white/15 px-1 font-mono">{hotkeys.scroll_up}/{hotkeys.scroll_down}</kbd> 滚动回答</div>
+            <div><kbd className="rounded bg-white/15 px-1 font-mono">{hotkeys.toggle_hud}</kbd> 显隐小窗</div>
+            <div><kbd className="rounded bg-white/15 px-1 font-mono">{hotkeys.toggle_lang}</kbd> 切换中/英提词</div>
           </div>
         )}
 

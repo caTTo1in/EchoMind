@@ -172,6 +172,32 @@ export interface AppSettings {
   summary_interval_utterances: number;
   vad_rms_threshold: number;
   vad_silence_ms: number;
+  audio_loopback_device?: string;
+  audio_mic_device?: string;
+}
+
+export interface AudioDeviceItem {
+  index: number;
+  name: string;
+  is_default: boolean;
+}
+
+export interface AudioDevicesResponse {
+  available: boolean;
+  speakers: AudioDeviceItem[];
+  mics: AudioDeviceItem[];
+  hint: string;
+}
+
+export interface HotkeyMap {
+  toggle_hud: string;
+  answer_latest: string;
+  toggle_record: string;
+  toggle_memo: string;
+  toggle_focus: string;
+  toggle_lang: string;
+  scroll_up: string;
+  scroll_down: string;
 }
 
 export interface StatusBundle {
@@ -207,6 +233,18 @@ declare global {
       closeWindow: () => void;
       onMaximizedChanged?: (cb: (isMax: boolean) => void) => () => void;
       onHotkey?: (cb: (action: string) => void) => () => void;
+      getHotkeys?: () => Promise<{ hotkeys: HotkeyMap; defaults: HotkeyMap }>;
+      setHotkeys?: (map: Partial<HotkeyMap>) => Promise<{
+        ok: boolean;
+        hotkeys: HotkeyMap;
+        failed: { action: string; accelerator: string }[];
+      }>;
+      resetHotkeys?: () => Promise<{
+        ok: boolean;
+        hotkeys: HotkeyMap;
+        failed: { action: string; accelerator: string }[];
+      }>;
+      onHotkeysUpdated?: (cb: (map: HotkeyMap) => void) => () => void;
       isDesktop: boolean;
     };
     documentPictureInPicture?: {

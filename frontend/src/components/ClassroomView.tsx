@@ -18,6 +18,8 @@ import {
   MessageCircle,
   StickyNote,
   Plus,
+  FileAudio,
+  Loader2,
 } from 'lucide-react';
 import type {
   AnswerCard,
@@ -48,6 +50,7 @@ interface Props {
   onRenameSession: (title: string) => Promise<void>;
   onToggleMiniWindow: () => void;
   onOpenContext?: () => void;
+  onImportAudio?: (file: File) => Promise<void>;
   onFinishReport: () => void;
   onViewReport: () => void;
 }
@@ -172,6 +175,7 @@ export const ClassroomView: React.FC<Props> = ({
   onRenameSession,
   onToggleMiniWindow,
   onOpenContext,
+  onImportAudio,
   onFinishReport,
   onViewReport,
 }) => {
@@ -186,6 +190,7 @@ export const ClassroomView: React.FC<Props> = ({
   const [rightTopTab, setRightTopTab] = useState<'notes' | 'chat'>('notes');
   const [notesDraft, setNotesDraft] = useState(session.user_notes || '');
   const [notesSavedHint, setNotesSavedHint] = useState(false);
+  const [importingAudio, setImportingAudio] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [chatSending, setChatSending] = useState(false);
 
@@ -368,6 +373,39 @@ export const ClassroomView: React.FC<Props> = ({
         </div>
 
         <div className="app-no-drag flex shrink-0 items-center gap-2">
+          {onImportAudio && (
+            <label
+              className={`em-btn em-btn-soft px-3 py-1.5 text-xs ${
+                importingAudio ? 'pointer-events-none opacity-60' : ''
+              }`}
+              title="导入本地录音文件（.wav 原生支持；.mp3/.m4a/.ogg 需本机 ffmpeg），自动离线转写并生成课程纪要"
+            >
+              {importingAudio ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#4F46E5]" />
+              ) : (
+                <FileAudio className="h-3.5 w-3.5 text-[#0F5E59]" strokeWidth={1.8} />
+              )}
+              <span>{importingAudio ? '离线转写中...' : '导入录音'}</span>
+              <input
+                type="file"
+                accept=".wav,.mp3,.m4a,.aac,.ogg,.flac,.webm"
+                className="hidden"
+                disabled={importingAudio}
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!f) return;
+                  setImportingAudio(true);
+                  try {
+                    await onImportAudio(f);
+                  } finally {
+                    setImportingAudio(false);
+                  }
+                }}
+              />
+            </label>
+          )}
+
           {onOpenContext && (
             <button
               onClick={onOpenContext}

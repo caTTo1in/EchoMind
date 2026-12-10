@@ -1,7 +1,64 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, AlertCircle, X, KeyRound, Mic, Sliders, Loader2, Wifi } from 'lucide-react';
+import {
+  CheckCircle2,
+  AlertCircle,
+  X,
+  KeyRound,
+  Mic,
+  Sliders,
+  Loader2,
+  Wifi,
+  Headphones,
+  Keyboard,
+  RefreshCw,
+  RotateCcw,
+} from 'lucide-react';
 import { api } from '../lib/api';
-import type { AppSettings, StatusBundle } from '../types';
+import type { AppSettings, AudioDevicesResponse, HotkeyMap, StatusBundle } from '../types';
+
+const HOTKEY_LABELS: { key: keyof HotkeyMap; label: string }[] = [
+  { key: 'answer_latest', label: '立即回答最新一句' },
+  { key: 'toggle_record', label: '开关共享音频/收音' },
+  { key: 'toggle_memo', label: '开关透明备忘录' },
+  { key: 'toggle_focus', label: '切换极简专注模式' },
+  { key: 'toggle_lang', label: '切换中/英文提词' },
+  { key: 'toggle_hud', label: '一键显隐悬浮小窗' },
+  { key: 'scroll_up', label: '向上滚动回答' },
+  { key: 'scroll_down', label: '向下滚动回答' },
+];
+
+const DEFAULT_HOTKEYS: HotkeyMap = {
+  toggle_hud: 'Alt+Shift+H',
+  answer_latest: 'Alt+Shift+A',
+  toggle_record: 'Alt+Shift+R',
+  toggle_memo: 'Alt+Shift+M',
+  toggle_focus: 'Alt+Shift+F',
+  toggle_lang: 'Alt+Shift+L',
+  scroll_up: 'Alt+Shift+Up',
+  scroll_down: 'Alt+Shift+Down',
+};
+
+function keyboardEventToAccelerator(e: KeyboardEvent): string | null {
+  const mods: string[] = [];
+  if (e.ctrlKey) mods.push('Control');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  if (e.metaKey) mods.push('Super');
+
+  const rawKey = e.key;
+  if (['Control', 'Alt', 'Shift', 'Meta'].includes(rawKey)) return null;
+  if (mods.length === 0) return null;
+
+  let key = rawKey;
+  if (key === 'ArrowUp') key = 'Up';
+  else if (key === 'ArrowDown') key = 'Down';
+  else if (key === 'ArrowLeft') key = 'Left';
+  else if (key === 'ArrowRight') key = 'Right';
+  else if (key === ' ') key = 'Space';
+  else if (key.length === 1) key = key.toUpperCase();
+
+  return [...mods, key].join('+');
+}
 
 interface Props {
   open: boolean;
@@ -19,21 +76,83 @@ export const SettingsModal: React.FC<Props> = ({ open, statusBundle, onClose, on
     message: string;
   } | null>(null);
 
+  const [audioDevices, setAudioDevices] = useState<AudioDevicesResponse | null>(null);
+  const [loadingDevices, setLoadingDevices] = useState(false);
+
+  const [hotkeys, setHotkeys] = useState<HotkeyMap>(DEFAULT_HOTKEYS);
+  const [recordingKey, setRecordingKey] = useState<keyof HotkeyMap | null>(null);
+  const [hotkeyStatus, setHotkeyStatus] = useState<{ ok: boolean; msg: string } | null>(null);
+  const isDesktop = Boolean(window.electronAPI?.isDesktop);
+
+  const fetchAudioDevices = async () => {
+    setLoadingDevices(true);
+    try {
+      const data = await api.getAudioDevices();
+      setAudioDevices(data);
+    } catch {
+      // ignore
+    } finally {
+      setLoadingDevices(false);
+    }
+  };
+
   useEffect(() => {
     if (statusBundle?.settings) {
       setForm(statusBundle.settings);
       setTestResult(null);
+      setHotkeyStatus(null);
+      setRecordingKey(null);
+    }
+    if (open) {
+      void fetchAudioDevices();
+      window.electronAPI?.getHotkeys?.().then((res) => {
+        if (res?.hotkeys) setHotkeys(res.hotkeys);
+      });
     }
   }, [statusBundle, open]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      if (recordingKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          setRecordingKey(null);
+          return;
+        }
+        const acc = keyboardEventToAccelerator(e);
+        if (!acc) return;
+        const targetAction = recordingKey;
+        setRecordingKey(null);
+        const nextMap = { ...hotkeys, [targetAction]: acc };
+        setHotkeys(nextMap);
+        window.electronAPI?.setHotkeys?.(nextMap).then((res) => {
+          if (res?.ok) {
+            setHotkeyStatus({ ok: true, msg: `快捷键已更新并立即生效：${acc}` });
+          } else if (res) {
+            const conflicts = res.failed.map((f) => f.accelerator).join('、');
+            setHotkeyStatus({
+              ok: false,
+              msg: `以下快捷键被系统或其他软件占用，请换一组：${conflicts}`,
+            });
+          }
+        });
+        return;
+      }
       if (e.key === 'Escape') onClose();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, onClose, recordingKey, hotkeys]);
+
+  const handleResetHotkeys = async () => {
+    const res = await window.electronAPI?.resetHotkeys?.();
+    if (res?.hotkeys) {
+      setHotkeys(res.hotkeys);
+      setHotkeyStatus({ ok: true, msg: '已恢复全部默认全局快捷键' });
+    }
+  };
 
   if (!open || !statusBundle) return null;
 
@@ -320,6 +439,143 @@ export const SettingsModal: React.FC<Props> = ({ open, statusBundle, onClose, on
                     className="w-full rounded-xl border border-[#E2E5EC] bg-[#FAFBFD] px-3 py-2 text-xs text-[#111318]"
                   />
                 </label>
+              </div>
+            )}
+          </section>
+
+          {/* Audio Device Selection (Windows WASAPI Dual-Track) */}
+          <section className="space-y-3 border-t border-[#EEF0F4] pt-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#111318]">
+                <Headphones className="h-4 w-4 text-[#0F5E59]" />
+                <span>音频采集设备（Windows 原生双轨内录）</span>
+              </div>
+              <button
+                type="button"
+                onClick={fetchAudioDevices}
+                disabled={loadingDevices}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E2E5EC] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#525866] hover:bg-[#F5F6F8]"
+                title="插拔耳机或蓝牙后点击刷新设备列表"
+              >
+                <RefreshCw className={`h-3 w-3 ${loadingDevices ? 'animate-spin' : ''}`} />
+                <span>刷新设备</span>
+              </button>
+            </div>
+
+            {audioDevices?.available ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="space-y-1">
+                  <span className="text-[11px] font-medium text-[#6B7280]">
+                    系统内录设备（扬声器 / 耳机，采集老师/面试官）
+                  </span>
+                  <select
+                    value={form.audio_loopback_device || ''}
+                    onChange={(e) => setForm({ ...form, audio_loopback_device: e.target.value })}
+                    className="w-full rounded-xl border border-[#E2E5EC] bg-[#FAFBFD] px-3 py-2 text-xs text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                  >
+                    <option value="">自动跟随系统默认输出</option>
+                    {audioDevices.speakers.map((dev) => (
+                      <option key={dev.index} value={dev.name}>
+                        {dev.is_default ? `★ ${dev.name}（默认）` : dev.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[11px] font-medium text-[#6B7280]">
+                    麦克风设备（采集我自己的发言）
+                  </span>
+                  <select
+                    value={form.audio_mic_device || ''}
+                    onChange={(e) => setForm({ ...form, audio_mic_device: e.target.value })}
+                    className="w-full rounded-xl border border-[#E2E5EC] bg-[#FAFBFD] px-3 py-2 text-xs text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                  >
+                    <option value="">自动跟随系统默认麦克风</option>
+                    {audioDevices.mics.map((dev) => (
+                      <option key={dev.index} value={dev.name}>
+                        {dev.is_default ? `★ ${dev.name}（默认）` : dev.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            ) : (
+              <p className="rounded-xl bg-[#FAFBFD] px-3 py-2 text-[11.5px] text-[#6B7280]">
+                {audioDevices?.hint || '正在检测本机音频设备...'}
+              </p>
+            )}
+          </section>
+
+          {/* Customizable Global Desktop Hotkeys */}
+          <section className="space-y-3 border-t border-[#EEF0F4] pt-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#111318]">
+                <Keyboard className="h-4 w-4 text-[#4F46E5]" />
+                <span>全局快捷键自定义（点击按键录制组合键）</span>
+              </div>
+              {isDesktop && (
+                <button
+                  type="button"
+                  onClick={handleResetHotkeys}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E2E5EC] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#525866] hover:bg-[#F5F6F8]"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>恢复默认</span>
+                </button>
+              )}
+            </div>
+
+            {!isDesktop && (
+              <p className="text-[11px] text-[#8C93A3]">
+                当前为浏览器访问模式，双击 <code className="rounded bg-[#F3F4F6] px-1">EchoMind.lnk</code> 打开桌面版后即可全局生效并自定义快捷键。
+              </p>
+            )}
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {HOTKEY_LABELS.map((item) => {
+                const isRec = recordingKey === item.key;
+                return (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between rounded-xl border border-[#EEF0F4] bg-[#FAFBFD] px-3 py-2 text-xs"
+                  >
+                    <span className="text-[#374151]">{item.label}</span>
+                    <button
+                      type="button"
+                      disabled={!isDesktop}
+                      onClick={() => {
+                        setHotkeyStatus(null);
+                        setRecordingKey(isRec ? null : item.key);
+                      }}
+                      className={`cursor-pointer rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold transition disabled:cursor-default ${
+                        isRec
+                          ? 'animate-pulse bg-[#4F46E5] text-white'
+                          : 'bg-white text-[#14151A] shadow-[inset_0_0_0_1px_rgba(15,23,42,0.1)] hover:bg-[#F3F4F6]'
+                      }`}
+                      title={isDesktop ? '点击后按下修饰键+字母/方向键（Esc 取消）' : '桌面版可修改'}
+                    >
+                      {isRec ? '请按组合键...' : hotkeys[item.key]}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {hotkeyStatus && (
+              <div
+                className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11.5px] font-medium ${
+                  hotkeyStatus.ok
+                    ? 'bg-[#ECFDF5] text-[#047857]'
+                    : 'bg-[#FFF1F2] text-[#BE123C]'
+                }`}
+              >
+                {hotkeyStatus.ok ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>{hotkeyStatus.msg}</span>
               </div>
             )}
           </section>

@@ -183,6 +183,8 @@ class SettingsUpdateRequest(BaseModel):
     question_sensitivity: Optional[float] = None
     critique_sensitivity: Optional[float] = None
     summary_interval_utterances: Optional[int] = None
+    audio_loopback_device: Optional[str] = None
+    audio_mic_device: Optional[str] = None
     vad_rms_threshold: Optional[float] = None
     vad_silence_ms: Optional[int] = None
 

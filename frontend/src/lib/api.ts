@@ -1,5 +1,6 @@
 import type {
   AppSettings,
+  AudioDevicesResponse,
   ContextDocument,
   DocCategory,
   InterviewAnalysis,
@@ -260,6 +261,22 @@ export const api = {
 
   audioUrl(sessionId: string, cacheBust?: number): string {
     return `${API_BASE}/sessions/${sessionId}/audio${cacheBust ? `?v=${cacheBust}` : ''}`;
+  },
+
+  getAudioDevices(): Promise<AudioDevicesResponse> {
+    return request<AudioDevicesResponse>('/audio-devices');
+  },
+
+  async importAudioFile(
+    sessionId: string,
+    file: File,
+  ): Promise<{ imported: boolean; filename: string; duration_sec: number; segments_added: number }> {
+    const form = new FormData();
+    form.append('file', file);
+    return request(`/sessions/${sessionId}/audio/import`, {
+      method: 'POST',
+      body: form,
+    });
   },
 
   generateReport(sessionId: string): Promise<{ report: string }> {

@@ -58,6 +58,10 @@ class AppSettings(BaseModel):
     vad_rms_threshold: float = 0.012
     vad_silence_ms: int = 750
 
+    # Audio device preferences (empty string = auto system default)
+    audio_loopback_device: str = ""
+    audio_mic_device: str = ""
+
 
 class SettingsManager:
     def __init__(self) -> None:

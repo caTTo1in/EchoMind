@@ -11,7 +11,6 @@ import { HistoryView } from './components/HistoryView';
 import { ContextModal } from './components/ContextModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ReportModal } from './components/ReportModal';
-import { UIKitShowcase } from './uikit/UIKitShowcase';
 import { api } from './lib/api';
 import { BrowserAudioStreamer } from './lib/audioStreamer';
 import type {
@@ -83,10 +82,6 @@ function MainApp() {
   const [floatingKind, setFloatingKind] = useState<'none' | 'course_mini' | 'interview_hud'>('none');
   const [pipContainer, setPipContainer] = useState<HTMLElement | null>(null);
   const pipWindowRef = useRef<Window | null>(null);
-
-  const [showUiKit, setShowUiKit] = useState(
-    () => new URLSearchParams(window.location.search).get('view') === 'uikit',
-  );
 
   const wsRef = useRef<WebSocket | null>(null);
   const streamerRef = useRef<BrowserAudioStreamer | null>(null);
@@ -855,18 +850,19 @@ function MainApp() {
     });
   }, []);
 
-  if (showUiKit) {
-    return (
-      <UIKitShowcase
-        onBackToApp={() => {
-          const url = new URL(window.location.href);
-          url.searchParams.delete('view');
-          window.history.replaceState({}, '', url.toString());
-          setShowUiKit(false);
-        }}
-      />
-    );
-  }
+  const handleImportAudio = async (file: File) => {
+    if (!session) return;
+    try {
+      const res = await api.importAudioFile(session.id, file);
+      pushNotice(
+        'info',
+        `已离线转写「${res.filename}」（${res.duration_sec}s，识别 ${res.segments_added} 段）`,
+      );
+      await refreshSessionsAndFolders();
+    } catch (err) {
+      pushNotice('error', `导入录音失败: ${(err as Error).message}`);
+    }
+  };
 
   if (!session) {
     return (
@@ -974,6 +970,7 @@ function MainApp() {
               }
               onToggleMiniWindow={() => toggleFloatingOverlay('course_mini')}
               onOpenContext={() => setContextOpen(true)}
+              onImportAudio={handleImportAudio}
               onFinishReport={handleFinishReport}
               onViewReport={() => setReportOpen(true)}
             />

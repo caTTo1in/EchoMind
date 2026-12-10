@@ -20,4 +20,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('app:hotkey', handler);
     return () => ipcRenderer.removeListener('app:hotkey', handler);
   },
+  getHotkeys: () => ipcRenderer.invoke('hotkeys:get'),
+  setHotkeys: (map) => ipcRenderer.invoke('hotkeys:set', map),
+  resetHotkeys: () => ipcRenderer.invoke('hotkeys:reset'),
+  onHotkeysUpdated: (cb) => {
+    const handler = (_event, map) => cb(map);
+    ipcRenderer.on('hotkeys:updated', handler);
+    return () => ipcRenderer.removeListener('hotkeys:updated', handler);
+  },
 });

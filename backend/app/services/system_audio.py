@@ -57,6 +57,83 @@ def check_system_audio_support() -> Dict[str, Any]:
             p.terminate()
 
 
+def list_audio_devices() -> Dict[str, Any]:
+    """Enumerates Windows WASAPI loopback output speakers and microphone input devices."""
+    try:
+        import pyaudiowpatch as pyaudio  # type: ignore
+    except ImportError:
+        return {
+            "available": False,
+            "speakers": [],
+            "mics": [],
+            "hint": "未安装 PyAudioWPatch，仅支持浏览器收音。",
+        }
+
+    p = None
+    try:
+        p = pyaudio.PyAudio()
+        wasapi = p.get_host_api_info_by_type(pyaudio.paWASAPI)
+        default_out = p.get_device_info_by_index(wasapi["defaultOutputDevice"])
+        default_out_name = str(default_out.get("name", ""))
+
+        default_in_idx = -1
+        try:
+            default_in_idx = int(p.get_default_input_device_info().get("index", -1))
+        except Exception:
+            pass
+
+        speakers = []
+        seen_spk = set()
+        for dev in p.get_loopback_device_info_generator():
+            name = str(dev.get("name", "")).strip()
+            if not name or name in seen_spk:
+                continue
+            seen_spk.add(name)
+            speakers.append(
+                {
+                    "index": int(dev["index"]),
+                    "name": name,
+                    "is_default": bool(default_out_name and default_out_name in name),
+                }
+            )
+
+        mics = []
+        seen_mic = set()
+        for idx in range(p.get_device_count()):
+            dev = p.get_device_info_by_index(idx)
+            if int(dev.get("maxInputChannels", 0)) <= 0:
+                continue
+            if dev.get("isLoopbackDevice", False):
+                continue
+            # Prefer WASAPI or default host API inputs to avoid duplicate MME/DirectSound clones
+            host_idx = int(dev.get("hostApi", -1))
+            if host_idx != int(wasapi["index"]) and idx != default_in_idx:
+                continue
+            name = str(dev.get("name", "")).strip()
+            if not name or name in seen_mic:
+                continue
+            seen_mic.add(name)
+            mics.append(
+                {
+                    "index": idx,
+                    "name": name,
+                    "is_default": idx == default_in_idx,
+                }
+            )
+
+        return {
+            "available": True,
+            "speakers": speakers,
+            "mics": mics,
+            "hint": "Windows WASAPI 音频设备已枚举",
+        }
+    except Exception as exc:
+        return {"available": False, "speakers": [], "mics": [], "hint": f"枚举设备失败: {exc}"}
+    finally:
+        if p is not None:
+            p.terminate()
+
+
 class WindowsDualTrackCapturer:
     """
     Captures Windows WASAPI system loopback (teacher/interviewer) AND microphone (self)
@@ -86,7 +163,13 @@ class WindowsDualTrackCapturer:
         self._stop_event = threading.Event()
         self._threads: list[threading.Thread] = []
 
-    def start(self, include_loopback: bool = True, include_mic: bool = True) -> None:
+    def start(
+        self,
+        include_loopback: bool = True,
+        include_mic: bool = True,
+        loopback_device_name: str = "",
+        mic_device_name: str = "",
+    ) -> None:
         import pyaudiowpatch as pyaudio  # type: ignore
 
         self._stop_event.clear()
@@ -96,12 +179,19 @@ class WindowsDualTrackCapturer:
             if include_loopback:
                 wasapi = p.get_host_api_info_by_type(pyaudio.paWASAPI)
                 default_speakers = p.get_device_info_by_index(wasapi["defaultOutputDevice"])
-                loopback_dev = default_speakers
-                if not loopback_dev.get("isLoopbackDevice", False):
+                loopback_dev = None
+                if loopback_device_name.strip():
                     for dev in p.get_loopback_device_info_generator():
-                        if default_speakers["name"] in dev["name"]:
+                        if loopback_device_name.strip() == str(dev.get("name", "")).strip():
                             loopback_dev = dev
                             break
+                if loopback_dev is None:
+                    loopback_dev = default_speakers
+                    if not loopback_dev.get("isLoopbackDevice", False):
+                        for dev in p.get_loopback_device_info_generator():
+                            if default_speakers["name"] in dev["name"]:
+                                loopback_dev = dev
+                                break
                 t = threading.Thread(
                     target=self._capture_worker,
                     args=(
@@ -117,7 +207,19 @@ class WindowsDualTrackCapturer:
 
             if include_mic:
                 try:
-                    mic_dev = p.get_default_input_device_info()
+                    mic_dev = None
+                    if mic_device_name.strip():
+                        for idx in range(p.get_device_count()):
+                            dev = p.get_device_info_by_index(idx)
+                            if (
+                                int(dev.get("maxInputChannels", 0)) > 0
+                                and not dev.get("isLoopbackDevice", False)
+                                and str(dev.get("name", "")).strip() == mic_device_name.strip()
+                            ):
+                                mic_dev = dev
+                                break
+                    if mic_dev is None:
+                        mic_dev = p.get_default_input_device_info()
                     t = threading.Thread(
                         target=self._capture_worker,
                         args=(
