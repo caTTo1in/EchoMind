@@ -20,6 +20,7 @@ import {
   Plus,
   FileAudio,
   Loader2,
+  BookOpen,
 } from 'lucide-react';
 import type {
   AnswerCard,
@@ -712,6 +713,20 @@ export const ClassroomView: React.FC<Props> = ({
                                 {!isCollapsed && (
                                   <div className="mt-1.5 pl-5">
                                     <MarkdownLite content={ans.answer || '正在思考...'} compact />
+                                    {ans.citations && ans.citations.length > 0 && (
+                                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                        {ans.citations.map((cite, idx) => (
+                                          <span
+                                            key={`${ans.id}-c-${idx}`}
+                                            className="inline-flex max-w-full items-center gap-1 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-medium text-[#047857] shadow-[inset_0_0_0_1px_rgba(16,185,129,0.22)]"
+                                            title={`参考来源：${cite}`}
+                                          >
+                                            <BookOpen className="h-2.5 w-2.5 shrink-0" />
+                                            <span className="truncate">{cite}</span>
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
                                   </div>
                                 )}
                               </div>
@@ -748,6 +763,20 @@ export const ClassroomView: React.FC<Props> = ({
                       <div className="font-semibold text-[#065F46]">{ans.question}</div>
                       <div className="mt-1">
                         <MarkdownLite content={ans.answer || '正在思考...'} compact />
+                        {ans.citations && ans.citations.length > 0 && (
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            {ans.citations.map((cite, idx) => (
+                              <span
+                                key={`${ans.id}-oc-${idx}`}
+                                className="inline-flex max-w-full items-center gap-1 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-medium text-[#047857] shadow-[inset_0_0_0_1px_rgba(16,185,129,0.22)]"
+                                title={`参考来源：${cite}`}
+                              >
+                                <BookOpen className="h-2.5 w-2.5 shrink-0" />
+                                <span className="truncate">{cite}</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}

@@ -6,6 +6,7 @@
 
 <p align="center"><a href="./README.md">简体中文</a> | <b>English</b></p>
 
+[![CI](https://github.com/caTTo1in/EchoMind/actions/workflows/ci.yml/badge.svg)](https://github.com/caTTo1in/EchoMind/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-14151A.svg)](./LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 [![React 19 + TypeScript](https://img.shields.io/badge/React-19%20%7C%20TS-0F5E59.svg)](https://react.dev/)
@@ -43,8 +44,8 @@ Unlike traditional voice-to-text tools that only dump raw transcripts without un
   - Jot down freeform notes & formulas (auto-saved) or switch to **AI Chat** to ask follow-up questions grounded in the live transcript, minutes, and uploaded slides.
 - **Live Structured Course Minutes (Bottom-Right)**:
   - Rolling context memory automatically distills long lectures into clean Markdown sections (Core Concepts, Risks, Engineering Trade-offs, etc.).
-- **Courseware Upload & Native File Opening**:
-  - Upload `.pptx` / `.pdf` / `.docx` / `.md` / `.txt` slides and notes for AI retrieval, and click any attached file to open the original directly in your local PowerPoint / Word / PDF viewer.
+- **Courseware Upload, BM25 Retrieval & Source Citations**:
+  - Upload `.pptx` / `.pdf` / `.docx` / `.md` / `.txt` slides and notes; powered by **Okapi BM25 + page/slide-aware retrieval**, every classroom & interview answer automatically displays traceable reference badges (e.g. `DistributedSystems.pdf · Page 14`, `STAR Flashcard`), and original files remain one-click openable in local apps.
 - **Dual-Track Audio Capture, Device Selector & Mini Picture-in-Picture**:
   - Captures **Windows native WASAPI loopback (system audio) + microphone simultaneously**, distinguishes speaker vs. self, and mixes both tracks into a replayable WAV file;
   - Pick exact speaker/microphone devices in Settings (ideal for Bluetooth headsets or USB interfaces) with automatic disconnect alerts, and click **Mini Window** to pin a compact floating view over fullscreen online courses.
@@ -156,7 +157,7 @@ EchoMind/
 │   │   ├── models/schemas.py    # Pydantic schemas
 │   │   └── services/
 │   │       ├── agent_engine.py  # Routing, Q&A, proactive questions, minutes, mock interview
-│   │       ├── doc_parser.py    # PDF / DOCX / PPTX / MD parsing & retrieval
+│   │       ├── doc_parser.py    # PDF / DOCX / PPTX / MD parsing, BM25 retrieval & citations
 │   │       ├── llm_client.py    # OpenAI-compatible async streaming client (pooled + test)
 │   │       ├── system_audio.py  # Windows native WASAPI dual-track capture & device listing
 │   │       ├── audio_importer.py# Offline audio decode (native WAV / ffmpeg) & batch VAD
@@ -165,6 +166,7 @@ EchoMind/
 │   │       ├── vad.py           # Silero Neural VAD with energy fallback
 │   │       └── asr/             # Pluggable ASR (sherpa-onnx warmup / Cloud / Mock)
 │   ├── scripts/download_local_asr.py  # One-click local SenseVoice model downloader
+│   ├── tests/                   # Automated pytest unit & API E2E test suite
 │   └── requirements.txt
 ├── frontend/                    # React 19 + TypeScript + Vite + Tailwind CSS v4
 │   └── src/components/          # TopNavBar, ClassroomView, InterviewPrepView, InterviewHudView, etc.

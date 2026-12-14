@@ -7,7 +7,9 @@ from app.config import settings_manager
 from app.models.schemas import (
     AnswerCard,
     ChatMessage,
+    ContextDocument,
     CritiqueCard,
+    DocCategory,
     SessionMode,
     SessionState,
     TranscriptSegment,
@@ -16,7 +18,9 @@ from app.models.schemas import (
 )
 from app.services.doc_parser import (
     build_interview_profile_context,
+    retrieve_bm25_chunks,
     retrieve_relevant_chunks,
+    retrieve_relevant_chunks_with_citations,
 )
 from app.services.llm_client import LLMClient
 from app.services.session_store import session_store
@@ -230,6 +234,66 @@ class AgentEngine:
             self._utterances_since_summary[session.id] = 0
             asyncio.create_task(self._update_summary(session, broadcast))
 
+    def _extract_interview_citations(
+        self, session: SessionState, question: str, top_k: int = 3
+    ) -> List[str]:
+        """Runs BM25 across JD, Resume, external docs, STAR cards, self-intro & memo to surface concise source badges."""
+        virtual_docs: List[ContextDocument] = list(session.documents)
+
+        intro = session.self_intro or {}
+        intro_text = "\n".join(
+            part.strip()
+            for part in (
+                intro.get("custom_intro", ""),
+                intro.get("one_min", ""),
+                intro.get("three_min", ""),
+            )
+            if isinstance(part, str) and part.strip()
+        )
+        if intro_text:
+            virtual_docs.append(
+                ContextDocument(
+                    title="自我介绍定制",
+                    category=DocCategory.NOTES,
+                    content=intro_text,
+                )
+            )
+
+        for idx, card in enumerate(session.star_cards[:8], 1):
+            proj = str(card.get("project") or f"项目{idx}").strip()
+            body = "\n".join(
+                str(card.get(k) or "").strip()
+                for k in ("tag", "situation", "task", "action", "result")
+                if card.get(k)
+            )
+            if body:
+                virtual_docs.append(
+                    ContextDocument(
+                        title=f"STAR 闪卡 · {proj}",
+                        category=DocCategory.NOTES,
+                        content=body,
+                    )
+                )
+
+        if session.private_memo.strip():
+            virtual_docs.append(
+                ContextDocument(
+                    title="私密备忘录",
+                    category=DocCategory.NOTES,
+                    content=session.private_memo.strip()[:2500],
+                )
+            )
+
+        hits = retrieve_bm25_chunks(virtual_docs, question, top_k=top_k)
+        citations: List[str] = []
+        seen: set = set()
+        for h in hits:
+            label = h.citation_label
+            if label not in seen:
+                seen.add(label)
+                citations.append(label)
+        return citations
+
     async def stream_answer(
         self,
         session: SessionState,
@@ -240,20 +304,13 @@ class AgentEngine:
         settings = settings_manager.current
         llm = LLMClient(settings)
 
-        card = AnswerCard(
-            question=question,
-            answer="",
-            status="streaming",
-            related_segment_id=related_segment_id,
-        )
-        session.answers.append(card)
-        await broadcast({"type": "answer_created", "payload": card.model_dump()})
-
         recent = self._recent_dialogue(session, limit=14)
         memory = session.summary.rolling_memory or "（暂无）"
 
         if session.mode == SessionMode.CLASSROOM:
-            retrieved = retrieve_relevant_chunks(session.documents, question)
+            retrieved, citations = retrieve_relevant_chunks_with_citations(
+                session.documents, question
+            )
             system_prompt = (
                 "你是实时课堂助教。请用极简、高信息密度的方式直接回答问题（不要长篇大论，不要寒暄）。\n"
                 "格式（总字数控制在 120 字以内）：\n"
@@ -269,6 +326,7 @@ class AgentEngine:
             )
         else:
             profile_ctx = self._build_full_interview_context(session, max_chars=12000)
+            citations = self._extract_interview_citations(session, question)
             if session.answer_language == "en":
                 system_prompt = (
                     "You are a real-time English interview teleprompter copilot helping the candidate give crisp, natural, first-person spoken answers.\n"
@@ -301,6 +359,16 @@ class AgentEngine:
                 f"【最近对话】\n{recent}\n\n"
                 f"【面试官当前问题】\n{question}"
             )
+
+        card = AnswerCard(
+            question=question,
+            answer="",
+            status="streaming",
+            related_segment_id=related_segment_id,
+            citations=citations,
+        )
+        session.answers.append(card)
+        await broadcast({"type": "answer_created", "payload": card.model_dump()})
 
         try:
             async for delta in llm.stream_chat(

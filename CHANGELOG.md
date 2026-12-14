@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to **EchoMind** are documented in this file.
+
+## [v0.4.0] - 2026-12-14
+
+### Added
+- **BM25 Retrieval & Source Citations**: Upgraded document retrieval from raw overlap scoring to zero-dependency Okapi BM25 with IDF weighting, technical-term boosting, and PDF page / PPTX slide / Markdown heading awareness (`backend/app/services/doc_parser.py`).
+- **Inline Citation Badges**: Classroom answers and Interview HUD teleprompter cards now display concise reference badges (e.g., `分布式系统.pdf · 第 14 页`, `STAR 闪卡 · 项目名`, `目标岗位 JD`) so every AI answer is traceable.
+- **Automated Test Suite (`pytest`)**: Added isolated unit & E2E API tests under `backend/tests/` covering BM25 ranking & citations, WAV decoding & resampling, Silero/energy VAD segmentation, dual-track WAV mixing, audio device enumeration, settings persistence, and offline audio import.
+- **GitHub Actions CI & Open-Source Templates**: Added `.github/workflows/ci.yml` (automated backend `pytest` + frontend `tsc/vite build` + Electron syntax checks on every push/PR), Issue/PR templates, and live CI status badges in both `README.md` and `README_EN.md`.
+
+## [v0.3.0] - 2026-12-10
+
+### Added
+- **Manual Audio Device Selector**: Enumerate and pick specific Windows WASAPI loopback speakers and microphones in Settings (`GET /api/audio-devices`), with graceful fallback to system defaults.
+- **Offline Audio File Import**: Import existing `.wav` (native) or `.mp3/.m4a/.aac/.ogg/.flac/.webm` (via local `ffmpeg`) recordings in Classroom Mode for automatic Silero VAD segmentation, free local SenseVoice batch transcription, WAV playback persistence, and structured minutes generation.
+- **Customizable Global Desktop Hotkeys**: Re-record all 8 global Electron shortcuts directly in Settings with live OS conflict feedback, persistence to `userData/hotkeys.json`, and instant reflection in the Interview HUD.
+- **English Documentation**: Added `README_EN.md` with bilingual switcher.
+
+### Changed
+- Removed unused legacy frontend files (`Sidebar.tsx`, `ContextDrawer.tsx`, `uikit/`).
+
+## [v0.2.0] - 2026-12-08
+
+### Added
+- **Silero Neural VAD**: Replaced pure energy thresholding with `silero_vad.onnx` (0.6 MB) neural speech segmentation and automatic energy fallback.
+- **Bilingual Interview Teleprompter (`Alt+Shift+L`)**: One-click ZH / EN output switch in the Interview HUD even when the uploaded resume is in Chinese.
+- **API Key Connectivity Test**: Added `POST /api/settings/test-llm` with live round-trip latency and actionable error hints.
+- **Dual-Track Mixed WAV Recording**: Real-time mixing of system loopback + microphone tracks into playable per-session WAV files.
+- **WebSocket Auto-Reconnect & Heartbeat**: 25s heartbeat keepalive and exponential-backoff reconnection.
+- **LLM Connection Pooling & ASR Startup Warmup**: Reused async HTTP/TLS connections and preloaded SenseVoice in the background on startup.
+- **Acoustic Echo Deduplication & Device Drop Alerts**: Automatically suppresses loudspeaker bleed into the microphone and alerts on audio device disconnects.
+
+## [v0.1.0] - 2026-12-02
+
+### Added
+- Initial open-source release of **EchoMind**: standalone Electron desktop app, free offline SenseVoice (`sherpa-onnx`) streaming transcription, Classroom workbench, Interview Prep Hub (JD/Resume inline view, Private Memo, Self-Intro Studio, STAR Flashcards, Mock Interview), Liquid Glass Transparent HUD + independent floating Memo window, and drag-and-drop Archive Library.

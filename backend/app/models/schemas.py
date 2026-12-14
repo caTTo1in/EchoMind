@@ -54,6 +54,7 @@ class AnswerCard(BaseModel):
     answer: str = ""
     status: str = "streaming"  # streaming | done | error
     related_segment_id: Optional[str] = None
+    citations: List[str] = Field(default_factory=list)
     created_at: str = Field(default_factory=utc_now_iso)
 
 

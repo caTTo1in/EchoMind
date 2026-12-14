@@ -6,6 +6,7 @@
 
 <p align="center"><b>简体中文</b> | <a href="./README_EN.md">English</a></p>
 
+[![CI](https://github.com/caTTo1in/EchoMind/actions/workflows/ci.yml/badge.svg)](https://github.com/caTTo1in/EchoMind/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-14151A.svg)](./LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 [![React 19 + TypeScript](https://img.shields.io/badge/React-19%20%7C%20TS-0F5E59.svg)](https://react.dev/)
@@ -43,8 +44,8 @@
   - 自由记录随堂灵感与重点公式（自动持久化），随时切换 **`AI Chat`** 标签基于当前课堂上下文、课件与纪要向 AI 自由追问。
 - **实时结构化课程纪要（右下）**：
   - 随听写推进自动维护滚动上下文记忆，并整理为清晰的 Markdown 分节纪要（核心原理、风险点、工程对策等）。
-- **课件上传与原文件直开（顶栏「课件」按钮）**：
-  - 支持上传 `.pptx` / `.pdf` / `.docx` / `.md` / `.txt` 课件与补充笔记，上传后既供 AI 检索问答，也可直接点击用本机 PowerPoint / Word / PDF 阅读器打开原文件。
+- **课件上传、BM25 精准检索与出处标注（顶栏「课件」按钮）**：
+  - 支持上传 `.pptx` / `.pdf` / `.docx` / `.md` / `.txt` 课件与补充笔记，内置 **Okapi BM25 + 页码/Slide 感知检索**，AI 回答下方自动附带参考出处标签（如 `分布式系统.pdf · 第 14 页` / `STAR 闪卡`），上传的原文件也可直接点击用本机 PowerPoint / Word / PDF 阅读器打开。
 - **全场景双轨收音、设备自选与网课小窗（底部悬浮坞）**：
   - 支持 **Windows 原生 WASAPI 双轨内录**（同时采集电脑网课声音 + 麦克风，自动区分主讲与自己，并实时混音保存完整双轨 WAV 录音支持进度条回放）；
   - 多耳机/蓝牙/外接声卡用户可在设置中**手动指定内录扬声器与麦克风设备**，音频设备热插拔断连时自动提示；
@@ -159,7 +160,7 @@ EchoMind/
 │   │   ├── models/schemas.py    # Pydantic 数据模型
 │   │   └── services/
 │   │       ├── agent_engine.py  # 路由 / 实时应答 / 疑问 / 追问 / 纪要 / 模拟面试
-│   │       ├── doc_parser.py    # PDF / DOCX / PPTX / MD 解析与检索
+│   │       ├── doc_parser.py    # PDF / DOCX / PPTX / MD 解析、BM25 检索与页码出处标注
 │   │       ├── llm_client.py    # OpenAI 兼容异步流式客户端（连接池复用 + 连通测试）
 │   │       ├── system_audio.py  # Windows 原生 WASAPI 双轨内录与设备枚举
 │   │       ├── audio_importer.py# 离线录音解码（原生 WAV / ffmpeg）与批量转写切段
@@ -168,6 +169,7 @@ EchoMind/
 │   │       ├── vad.py           # Silero 神经 VAD 实时断句、流式滑窗与能量兜底
 │   │       └── asr/             # 可插拔 ASR（sherpa-onnx 后台预热 / Cloud Whisper / Mock）
 │   ├── scripts/download_local_asr.py  # 一键下载免费本地 SenseVoice 模型
+│   ├── tests/                   # pytest 自动化单元测试与全链路接口测试
 │   └── requirements.txt
 ├── frontend/                    # React 19 + TypeScript + Vite + Tailwind CSS v4
 │   └── src/components/          # TopNavBar / ClassroomView / InterviewPrepView / InterviewHudView / FloatingMemoWindow / MaterialsLibraryView 等

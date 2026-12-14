@@ -35,6 +35,7 @@ export interface AnswerCard {
   answer: string;
   status: 'streaming' | 'done' | 'error';
   related_segment_id?: string | null;
+  citations?: string[];
   created_at: string;
 }
 

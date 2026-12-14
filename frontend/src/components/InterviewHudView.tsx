@@ -19,6 +19,7 @@ import {
   Lock,
   Check,
   Keyboard,
+  BookOpen,
 } from 'lucide-react';
 import type { HotkeyMap, InterimTranscript, SessionState, StatusBundle } from '../types';
 
@@ -447,6 +448,24 @@ export const InterviewHudView: React.FC<Props> = ({
                 compact
                 tone={frostTheme}
               />
+              {latestAnswer.citations && latestAnswer.citations.length > 0 && (
+                <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-current/10 pt-1.5">
+                  {latestAnswer.citations.map((cite, idx) => (
+                    <span
+                      key={`${latestAnswer.id}-hc-${idx}`}
+                      className={`inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-medium ${
+                        isLight
+                          ? 'bg-emerald-500/12 text-[#065F46]'
+                          : 'bg-emerald-400/15 text-emerald-200'
+                      }`}
+                      title={`参考来源：${cite}`}
+                    >
+                      <BookOpen className="h-2.5 w-2.5 shrink-0" />
+                      <span className="truncate">{cite}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           ) : (
             <div
