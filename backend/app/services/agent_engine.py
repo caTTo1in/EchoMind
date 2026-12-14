@@ -22,6 +22,7 @@ from app.services.doc_parser import (
     retrieve_relevant_chunks,
     retrieve_relevant_chunks_with_citations,
 )
+from app.services.glossary import build_glossary_prompt_hint
 from app.services.llm_client import LLMClient
 from app.services.session_store import session_store
 
@@ -306,6 +307,8 @@ class AgentEngine:
 
         recent = self._recent_dialogue(session, limit=14)
         memory = session.summary.rolling_memory or "（暂无）"
+        glossary_hint = build_glossary_prompt_hint(settings.glossary_terms)
+        glossary_suffix = f"\n{glossary_hint}" if glossary_hint else ""
 
         if session.mode == SessionMode.CLASSROOM:
             retrieved, citations = retrieve_relevant_chunks_with_citations(
@@ -317,6 +320,7 @@ class AgentEngine:
                 "**结论**：一句话直击答案。\n"
                 "- 要点1（简短）\n"
                 "- 要点2（简短）"
+                f"{glossary_suffix}"
             )
             user_prompt = (
                 f"【课堂摘要】\n{memory}\n\n"
@@ -339,6 +343,7 @@ class AgentEngine:
                     "- **Point 2**: Key technical/design trade-off\n"
                     "- **Point 3**: Measurable outcome or takeaway\n"
                     "Output strictly in natural spoken English."
+                    f"{glossary_suffix}"
                 )
             else:
                 system_prompt = (
@@ -352,6 +357,7 @@ class AgentEngine:
                     "- **关键词2**：关键技术原理或权衡点\n"
                     "- **关键词3**：落地结果或业务价值\n"
                     "总字数严格控制在 200 字以内，不要写长段落。"
+                    f"{glossary_suffix}"
                 )
             user_prompt = (
                 f"【面试背景资料（JD & 个人简历）】\n{profile_ctx}\n\n"

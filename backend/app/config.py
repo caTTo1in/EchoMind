@@ -62,6 +62,9 @@ class AppSettings(BaseModel):
     audio_loopback_device: str = ""
     audio_mic_device: str = ""
 
+    # Domain glossary / ASR typo correction dictionary (one rule or term per line)
+    glossary_terms: str = ""
+
 
 class SettingsManager:
     def __init__(self) -> None:

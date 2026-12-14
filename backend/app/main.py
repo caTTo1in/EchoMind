@@ -5,12 +5,14 @@ import json
 import time
 from collections import deque
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Set, Tuple
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 
 from app.config import settings_manager
 from app.models.schemas import (
@@ -29,12 +31,14 @@ from app.models.schemas import (
     UpdateSelfIntroRequest,
     UpdateSessionRequest,
     UpdateStarCardsRequest,
+    UpdateTranscriptRequest,
 )
 from app.services.agent_engine import agent_engine
 from app.services.asr.factory import asr_registry
 from app.services.audio_importer import decode_audio_to_16k_mono_pcm16, segment_audio_pcm16
 from app.services.audio_recorder import audio_recorder
 from app.services.doc_parser import parse_file_bytes
+from app.services.glossary import apply_glossary_corrections
 from app.services.llm_client import close_llm_clients
 from app.services.session_store import session_store
 from app.services.system_audio import (
@@ -138,6 +142,7 @@ async def _handle_pcm_interim(
         asr = asr_registry.get(settings)
         try:
             text = (await asr.transcribe_pcm16(pcm_bytes, sample_rate=16000)).strip()
+            text = apply_glossary_corrections(text, settings.glossary_terms)
         except Exception:
             return
         meaningful = "".join(ch for ch in text if ch.isalnum())
@@ -249,7 +254,7 @@ async def _handle_pcm_utterance(
         )
         return
 
-    text = text.strip()
+    text = apply_glossary_corrections(text.strip(), settings.glossary_terms)
     if not _is_meaningful_utterance(text):
         return
 
@@ -363,6 +368,12 @@ async def test_llm_connection(req: TestLLMRequest) -> Dict[str, Any]:
 @app.get("/api/audio-devices")
 async def get_audio_devices() -> Dict[str, Any]:
     return list_audio_devices()
+
+
+@app.get("/api/search")
+async def search_sessions(q: str = "", limit: int = 20) -> Dict[str, Any]:
+    hits = session_store.search_all(q, limit=max(1, min(limit, 50)))
+    return {"query": q.strip(), "results": hits}
 
 
 # ---------------- Folders (for Archive Library Drag-and-Drop) ----------------
@@ -796,6 +807,7 @@ async def import_audio_file(session_id: str, file: UploadFile = File(...)) -> di
     for chunk in speech_chunks:
         try:
             text = (await asr.transcribe_pcm16(chunk, sample_rate=16000)).strip()
+            text = apply_glossary_corrections(text, settings.glossary_terms)
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"离线转写失败: {exc}") from exc
         if not _is_meaningful_utterance(text):
@@ -845,6 +857,182 @@ async def finish_and_generate_report(session_id: str) -> dict:
         return {"report": report}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.patch("/api/sessions/{session_id}/transcripts/{segment_id}")
+async def update_transcript_segment(
+    session_id: str, segment_id: str, req: UpdateTranscriptRequest
+) -> dict:
+    sess = session_store.get(session_id)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session not found")
+    new_text = req.text.strip()
+    if not new_text:
+        raise HTTPException(status_code=400, detail="听写文本不能为空")
+
+    target = next((s for s in sess.transcripts if s.id == segment_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Transcript segment not found")
+
+    target.text = new_text
+    remove_set = {rid for rid in req.merge_remove_ids if rid and rid != segment_id}
+    if remove_set:
+        sess.transcripts = [s for s in sess.transcripts if s.id not in remove_set]
+        # Re-link answers/critiques attached to collapsed segment IDs back to target
+        for ans in sess.answers:
+            if ans.related_segment_id in remove_set:
+                ans.related_segment_id = segment_id
+        for cri in sess.critiques:
+            if cri.related_segment_id in remove_set:
+                cri.related_segment_id = segment_id
+
+    session_store.save(sess)
+    await hub.broadcast(
+        session_id,
+        {
+            "type": "transcript_updated",
+            "payload": {
+                "segment": target.model_dump(),
+                "removed_ids": list(remove_set),
+            },
+        },
+    )
+    return {"segment": target.model_dump(), "removed_ids": list(remove_set)}
+
+
+def _format_srt_ts(seconds: float) -> str:
+    ms_total = max(0, int(round(seconds * 1000)))
+    hrs = ms_total // 3_600_000
+    rem = ms_total % 3_600_000
+    mins = rem // 60_000
+    rem = rem % 60_000
+    secs = rem // 1000
+    ms = rem % 1000
+    return f"{hrs:02d}:{mins:02d}:{secs:02d},{ms:03d}"
+
+
+def _parse_iso_ts(raw: str) -> Optional[float]:
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return None
+
+
+def _build_session_export_markdown(sess) -> str:
+    mode_cn = "课堂学习" if sess.mode.value == "classroom" else "面试备考"
+    lines: List[str] = [
+        f"# {sess.title}",
+        "",
+        f"- **模式**：{mode_cn}",
+        f"- **创建时间**：{sess.created_at[:19].replace('T', ' ')}",
+    ]
+    if sess.folder:
+        lines.append(f"- **所属文件夹**：{sess.folder}")
+    if sess.summary.current_topic:
+        lines.append(f"- **核心主题**：{sess.summary.current_topic}")
+    lines.append("")
+
+    if sess.final_report:
+        lines.extend(["## 复盘总结", "", sess.final_report.strip(), ""])
+    elif sess.summary.notes_markdown:
+        lines.extend(["## 课程纪要", "", sess.summary.notes_markdown.strip(), ""])
+    elif sess.summary.key_points:
+        lines.append("## 核心要点")
+        lines.append("")
+        for kp in sess.summary.key_points:
+            lines.append(f"- {kp}")
+        lines.append("")
+
+    if sess.user_notes.strip():
+        lines.extend(["## 随堂笔记", "", sess.user_notes.strip(), ""])
+
+    if sess.answers:
+        lines.extend(["## 实时问答与提词", ""])
+        for idx, ans in enumerate(sess.answers, 1):
+            lines.append(f"### Q{idx}: {ans.question}")
+            lines.append("")
+            lines.append(ans.answer.strip() or "（无内容）")
+            if ans.citations:
+                lines.append("")
+                lines.append(f"> 参考出处：{' · '.join(ans.citations)}")
+            lines.append("")
+
+    if sess.transcripts:
+        lines.extend(["## 完整听写逐字稿", ""])
+        for seg in sess.transcripts:
+            hhmm = seg.timestamp[11:19] if len(seg.timestamp) >= 19 else ""
+            prefix = f"[{hhmm}] " if hhmm else ""
+            lines.append(f"- {prefix}**{seg.speaker_label}**：{seg.text}")
+        lines.append("")
+
+    return "\n".join(lines).strip() + "\n"
+
+
+def _build_session_export_srt(sess) -> str:
+    if not sess.transcripts:
+        return ""
+    base_ts = _parse_iso_ts(sess.transcripts[0].timestamp)
+    blocks: List[str] = []
+    for idx, seg in enumerate(sess.transcripts, 1):
+        cur_ts = _parse_iso_ts(seg.timestamp)
+        if base_ts is not None and cur_ts is not None:
+            start_s = max(0.0, cur_ts - base_ts)
+        else:
+            start_s = (idx - 1) * 4.0
+
+        next_ts = (
+            _parse_iso_ts(sess.transcripts[idx].timestamp)
+            if idx < len(sess.transcripts)
+            else None
+        )
+        if base_ts is not None and next_ts is not None and next_ts > (cur_ts or base_ts):
+            end_s = min(start_s + 12.0, next_ts - base_ts)
+        else:
+            end_s = start_s + max(2.5, min(10.0, len(seg.text) * 0.22))
+
+        if end_s <= start_s:
+            end_s = start_s + 2.5
+
+        blocks.append(
+            f"{idx}\n{_format_srt_ts(start_s)} --> {_format_srt_ts(end_s)}\n{seg.speaker_label}: {seg.text}"
+        )
+    return "\n\n".join(blocks) + "\n"
+
+
+@app.get("/api/sessions/{session_id}/export")
+async def export_session_bundle(session_id: str, format: str = "markdown") -> Response:
+    sess = session_store.get(session_id)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    fmt = format.lower().strip()
+    safe_title = "".join(ch if ch not in '<>:"/\\|?*' else "_" for ch in sess.title).strip() or "echomind"
+    if fmt in ("md", "markdown"):
+        body = _build_session_export_markdown(sess)
+        ext = "md"
+        media_type = "text/markdown; charset=utf-8"
+    elif fmt == "srt":
+        body = _build_session_export_srt(sess)
+        ext = "srt"
+        media_type = "text/plain; charset=utf-8"
+    elif fmt == "txt":
+        body = "\n".join(
+            f"[{seg.timestamp[11:19] if len(seg.timestamp) >= 19 else ''}] {seg.speaker_label}: {seg.text}"
+            for seg in sess.transcripts
+        )
+        ext = "txt"
+        media_type = "text/plain; charset=utf-8"
+    else:
+        raise HTTPException(status_code=400, detail="不支持的导出格式，可选 markdown / srt / txt")
+
+    encoded_name = quote(f"{safe_title}.{ext}")
+    return Response(
+        content=body.encode("utf-8"),
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f"attachment; filename=\"echomind.{ext}\"; filename*=UTF-8''{encoded_name}"
+        },
+    )
 
 
 @app.get("/api/sessions/{session_id}/report/export", response_class=PlainTextResponse)

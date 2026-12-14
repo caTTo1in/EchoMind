@@ -171,6 +171,11 @@ class SimulateUtteranceRequest(BaseModel):
     related_segment_id: Optional[str] = None
 
 
+class UpdateTranscriptRequest(BaseModel):
+    text: str
+    merge_remove_ids: List[str] = Field(default_factory=list)
+
+
 class SettingsUpdateRequest(BaseModel):
     llm_api_key: Optional[str] = None
     llm_base_url: Optional[str] = None
@@ -186,6 +191,7 @@ class SettingsUpdateRequest(BaseModel):
     summary_interval_utterances: Optional[int] = None
     audio_loopback_device: Optional[str] = None
     audio_mic_device: Optional[str] = None
+    glossary_terms: Optional[str] = None
     vad_rms_threshold: Optional[float] = None
     vad_silence_ms: Optional[int] = None
 

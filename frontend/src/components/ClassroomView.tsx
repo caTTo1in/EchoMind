@@ -52,6 +52,11 @@ interface Props {
   onToggleMiniWindow: () => void;
   onOpenContext?: () => void;
   onImportAudio?: (file: File) => Promise<void>;
+  onEditTranscript?: (
+    segmentId: string,
+    text: string,
+    mergeRemoveIds: string[],
+  ) => Promise<void>;
   onFinishReport: () => void;
   onViewReport: () => void;
 }
@@ -177,6 +182,7 @@ export const ClassroomView: React.FC<Props> = ({
   onToggleMiniWindow,
   onOpenContext,
   onImportAudio,
+  onEditTranscript,
   onFinishReport,
   onViewReport,
 }) => {
@@ -198,6 +204,9 @@ export const ClassroomView: React.FC<Props> = ({
   // Collapsed state for inline answers & expanded state for inline doubts in transcript
   const [collapsedAnswers, setCollapsedAnswers] = useState<Record<string, boolean>>({});
   const [expandedDoubts, setExpandedDoubts] = useState<Record<string, boolean>>({});
+  const [editingBlockId, setEditingBlockId] = useState<string | null>(null);
+  const [editingBlockText, setEditingBlockText] = useState('');
+  const [savingBlockEdit, setSavingBlockEdit] = useState(false);
 
   const transcriptEndRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -588,22 +597,109 @@ export const ClassroomView: React.FC<Props> = ({
                             </span>
                           )}
                         </div>
-                        <button
-                          onClick={() => onForceAnswer(block.text, block.segmentIds[block.segmentIds.length - 1])}
-                          className="rounded-full px-2 py-0.5 text-[10.5px] font-medium text-[#4F46E5] opacity-0 transition group-hover:opacity-100 hover:bg-[#EEF2FF]"
-                        >
-                          针对此段回答
-                        </button>
+                        <div className="flex items-center gap-1 opacity-0 transition group-hover:opacity-100">
+                          {onEditTranscript && editingBlockId !== block.id && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingBlockId(block.id);
+                                setEditingBlockText(block.text);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium text-[#667085] hover:bg-[#F3F4F6] hover:text-[#111318]"
+                              title="就地修正听写错别字"
+                            >
+                              <Pencil className="h-2.5 w-2.5" />
+                              <span>修正</span>
+                            </button>
+                          )}
+                          <button
+                            onClick={() => onForceAnswer(block.text, block.segmentIds[block.segmentIds.length - 1])}
+                            className="rounded-full px-2 py-0.5 text-[10.5px] font-medium text-[#4F46E5] hover:bg-[#EEF2FF]"
+                          >
+                            针对此段回答
+                          </button>
+                        </div>
                       </div>
 
-                      {/* Pure Continuous Editorial Prose */}
-                      <p
-                        className={`text-[13.5px] leading-[1.8] tracking-[0.005em] ${
-                          block.speaker === 'self' ? 'text-[#0F5E59]' : 'text-[#1F2937]'
-                        }`}
-                      >
-                        {block.text}
-                      </p>
+                      {/* Pure Continuous Editorial Prose (or inline editor) */}
+                      {editingBlockId === block.id ? (
+                        <div className="space-y-1.5 rounded-xl bg-[#F8FAFC] p-2.5 shadow-[inset_0_0_0_1px_rgba(79,70,229,0.28)]">
+                          <textarea
+                            rows={Math.min(6, Math.max(2, Math.ceil(editingBlockText.length / 36)))}
+                            value={editingBlockText}
+                            onChange={(e) => setEditingBlockText(e.target.value)}
+                            onKeyDown={async (e) => {
+                              if (e.key === 'Escape') {
+                                setEditingBlockId(null);
+                              } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && onEditTranscript) {
+                                const trimmed = editingBlockText.trim();
+                                if (!trimmed || savingBlockEdit) return;
+                                setSavingBlockEdit(true);
+                                try {
+                                  await onEditTranscript(
+                                    block.segmentIds[0],
+                                    trimmed,
+                                    block.segmentIds.slice(1),
+                                  );
+                                  setEditingBlockId(null);
+                                } finally {
+                                  setSavingBlockEdit(false);
+                                }
+                              }
+                            }}
+                            autoFocus
+                            className="w-full resize-y rounded-lg border border-[#E2E5EC] bg-white px-2.5 py-1.5 text-[13px] leading-relaxed text-[#14151A] focus:border-[#4F46E5] focus:outline-none"
+                          />
+                          <div className="flex items-center justify-between text-[10.5px] text-[#8A919E]">
+                            <span>Ctrl+Enter 保存 · Esc 取消</span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setEditingBlockId(null)}
+                                className="rounded-full px-2.5 py-0.5 text-[#525866] hover:bg-black/5"
+                              >
+                                取消
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingBlockEdit || !editingBlockText.trim()}
+                                onClick={async () => {
+                                  const trimmed = editingBlockText.trim();
+                                  if (!trimmed || !onEditTranscript) return;
+                                  setSavingBlockEdit(true);
+                                  try {
+                                    await onEditTranscript(
+                                      block.segmentIds[0],
+                                      trimmed,
+                                      block.segmentIds.slice(1),
+                                    );
+                                    setEditingBlockId(null);
+                                  } finally {
+                                    setSavingBlockEdit(false);
+                                  }
+                                }}
+                                className="rounded-full bg-[#14151A] px-3 py-0.5 font-medium text-white hover:bg-[#2A2D36] disabled:opacity-40"
+                              >
+                                {savingBlockEdit ? '保存中...' : '保存修正'}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <p
+                          onDoubleClick={() => {
+                            if (!onEditTranscript) return;
+                            setEditingBlockId(block.id);
+                            setEditingBlockText(block.text);
+                          }}
+                          title={onEditTranscript ? '双击可就地修正错别字' : undefined}
+                          className={`text-[13.5px] leading-[1.8] tracking-[0.005em] ${
+                            block.speaker === 'self' ? 'text-[#0F5E59]' : 'text-[#1F2937]'
+                          }`}
+                        >
+                          {block.text}
+                        </p>
+                      )}
 
                       {/* Inline Concise `?` Doubts — Click question to expand full text, NO "老师您" prefix! */}
                       {block.doubts.length > 0 && (

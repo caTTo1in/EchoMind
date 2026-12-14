@@ -14,6 +14,8 @@ import {
   FileText,
   ArchiveRestore,
   Plus,
+  Download,
+  Captions,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import type { SessionState, SessionSummaryItem } from '../types';
@@ -425,7 +427,29 @@ export const MaterialsLibraryView: React.FC<Props> = ({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={api.exportSessionUrl(detail.id, 'markdown')}
+                    download={`${detail.title}.md`}
+                    className="em-btn em-btn-soft px-3 py-1.5 text-xs text-[#0F5E59]"
+                    title="一键导出完整 Markdown（纪要 + 笔记 + 问答 + 逐字稿，适合 Obsidian / Notion）"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>导出 MD</span>
+                  </a>
+
+                  {detail.transcripts.length > 0 && (
+                    <a
+                      href={api.exportSessionUrl(detail.id, 'srt')}
+                      download={`${detail.title}.srt`}
+                      className="em-btn em-btn-soft px-3 py-1.5 text-xs text-[#4F46E5]"
+                      title="导出带时间戳的 SRT 字幕文件"
+                    >
+                      <Captions className="h-3.5 w-3.5" />
+                      <span>导出 SRT</span>
+                    </a>
+                  )}
+
                   <button
                     onClick={async () => {
                       await onUnarchive(detail.id);

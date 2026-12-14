@@ -214,5 +214,88 @@ class SessionStore:
             shutil.rmtree(fdir, ignore_errors=True)
         return removed
 
+    def search_all(self, query: str, limit: int = 20) -> List[dict]:
+        """
+        Cross-session full-text search across titles, transcripts, notes,
+        live minutes, final reports, AI answers, and uploaded documents.
+        """
+        q = (query or "").strip()
+        if not q:
+            return []
+        q_low = q.lower()
+
+        def _extract_snippet(text: str, radius: int = 42) -> str:
+            flat = " ".join(text.split())
+            idx = flat.lower().find(q_low)
+            if idx < 0:
+                return flat[:90]
+            start = max(0, idx - radius)
+            end = min(len(flat), idx + len(q) + radius)
+            prefix = "…" if start > 0 else ""
+            suffix = "…" if end < len(flat) else ""
+            return f"{prefix}{flat[start:end]}{suffix}"
+
+        results: List[tuple] = []
+        sessions = sorted(
+            self._sessions.values(), key=lambda s: s.created_at, reverse=True
+        )
+        for sess in sessions:
+            is_archived = bool(sess.archived or sess.final_report)
+            candidates: List[tuple] = []
+
+            if q_low in sess.title.lower():
+                candidates.append((100, "标题", sess.title))
+            if sess.summary.current_topic and q_low in sess.summary.current_topic.lower():
+                candidates.append((90, "当前主题", sess.summary.current_topic))
+            if sess.user_notes and q_low in sess.user_notes.lower():
+                candidates.append((85, "随堂笔记", _extract_snippet(sess.user_notes)))
+            if sess.final_report and q_low in sess.final_report.lower():
+                candidates.append((82, "复盘总结", _extract_snippet(sess.final_report)))
+            if sess.summary.notes_markdown and q_low in sess.summary.notes_markdown.lower():
+                candidates.append((80, "实时纪要", _extract_snippet(sess.summary.notes_markdown)))
+
+            for seg in sess.transcripts:
+                if q_low in seg.text.lower():
+                    candidates.append((78, "听写原文", _extract_snippet(seg.text)))
+                    break
+
+            for ans in sess.answers:
+                combined = f"{ans.question} {ans.answer}"
+                if q_low in combined.lower():
+                    candidates.append((74, "AI 回答", _extract_snippet(combined)))
+                    break
+
+            for doc in sess.documents:
+                if q_low in doc.title.lower() or q_low in doc.content.lower():
+                    text_src = doc.content if q_low in doc.content.lower() else doc.title
+                    candidates.append((70, f"资料 · {doc.title}", _extract_snippet(text_src)))
+                    break
+
+            if not candidates:
+                continue
+
+            candidates.sort(key=lambda c: c[0], reverse=True)
+            top_score, match_field, snippet = candidates[0]
+            results.append(
+                (
+                    top_score,
+                    len(candidates),
+                    {
+                        "session_id": sess.id,
+                        "title": sess.title,
+                        "mode": sess.mode.value,
+                        "archived": is_archived,
+                        "folder": sess.folder,
+                        "created_at": sess.created_at,
+                        "match_field": match_field,
+                        "match_count": len(candidates),
+                        "snippet": snippet,
+                    },
+                )
+            )
+
+        results.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return [item[2] for item in results[:limit]]
+
 
 session_store = SessionStore()

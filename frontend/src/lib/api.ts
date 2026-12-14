@@ -5,12 +5,14 @@ import type {
   DocCategory,
   InterviewAnalysis,
   MockHistoryEntry,
+  SearchHit,
   SelfIntroResult,
   SessionMode,
   SessionState,
   SessionSummaryItem,
   StarCardItem,
   StatusBundle,
+  TranscriptSegment,
 } from '../types';
 
 const API_BASE = '/api';
@@ -261,6 +263,27 @@ export const api = {
 
   audioUrl(sessionId: string, cacheBust?: number): string {
     return `${API_BASE}/sessions/${sessionId}/audio${cacheBust ? `?v=${cacheBust}` : ''}`;
+  },
+
+  exportSessionUrl(sessionId: string, format: 'markdown' | 'srt' | 'txt' = 'markdown'): string {
+    return `${API_BASE}/sessions/${sessionId}/export?format=${format}`;
+  },
+
+  updateTranscriptSegment(
+    sessionId: string,
+    segmentId: string,
+    text: string,
+    mergeRemoveIds: string[] = [],
+  ): Promise<{ segment: TranscriptSegment; removed_ids: string[] }> {
+    return request(`/sessions/${sessionId}/transcripts/${segmentId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, merge_remove_ids: mergeRemoveIds }),
+    });
+  },
+
+  searchSessions(query: string, limit = 20): Promise<{ query: string; results: SearchHit[] }> {
+    return request(`/search?q=${encodeURIComponent(query)}&limit=${limit}`);
   },
 
   getAudioDevices(): Promise<AudioDevicesResponse> {

@@ -12,6 +12,7 @@ import {
   Keyboard,
   RefreshCw,
   RotateCcw,
+  BookMarked,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import type { AppSettings, AudioDevicesResponse, HotkeyMap, StatusBundle } from '../types';
@@ -441,6 +442,26 @@ export const SettingsModal: React.FC<Props> = ({ open, statusBundle, onClose, on
                 </label>
               </div>
             )}
+          </section>
+
+          {/* Domain Glossary / ASR Hotword Correction Dictionary */}
+          <section className="space-y-2.5 border-t border-[#EEF0F4] pt-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#111318]">
+                <BookMarked className="h-4 w-4 text-[#059669]" />
+                <span>专业术语 / 热词纠偏词典（提高专业课与面试识别准度）</span>
+              </div>
+            </div>
+            <p className="text-[11px] leading-relaxed text-[#6B7280]">
+              每行一条：写 <code className="rounded bg-[#F3F4F6] px-1 text-[#111318]">错词 -&gt; 正确术语</code> 可在实时听写与离线导入时自动纠偏；直接写术语名则会同步提示给 AI 问答保持一致拼写。
+            </p>
+            <textarea
+              rows={4}
+              value={form.glossary_terms || ''}
+              onChange={(e) => setForm({ ...form, glossary_terms: e.target.value })}
+              placeholder={"单飞 -> SingleFlight\n拉夫特 -> RAFT\n碎光 -> 碎光实验室\nKubernetes\nSLG"}
+              className="w-full resize-y rounded-xl border border-[#E2E5EC] bg-[#FAFBFD] px-3 py-2 font-mono text-xs leading-relaxed text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+            />
           </section>
 
           {/* Audio Device Selection (Windows WASAPI Dual-Track) */}

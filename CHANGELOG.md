@@ -2,6 +2,14 @@
 
 All notable changes to **EchoMind** are documented in this file.
 
+## [v0.5.0] - 2026-12-14
+
+### Added
+- **Domain Glossary & ASR Typo Correction Dictionary**: Configure custom `wrong -> right` rules and domain terms in Settings (`backend/app/services/glossary.py`); automatically corrects real-time streaming & offline imported transcripts and injects term hints into LLM prompts.
+- **Inline Transcript Editing**: Hover any transcript paragraph to click **修正** (or double-click the paragraph) to fix ASR typos directly in place (`PATCH /api/sessions/{id}/transcripts/{seg_id}`), syncing seamlessly even across merged blocks.
+- **One-Click Study Export (Markdown & SRT)**: Export any archived session as a complete Markdown bundle (minutes + notes + Q&A with citations + timestamped transcript, ready for Obsidian/Notion/Feishu) or standard `.srt` subtitles (`GET /api/sessions/{id}/export`).
+- **Global Cross-Session Full-Text Search**: Upgraded top-bar search (`GET /api/search`) to search across all sessions' transcripts, notes, minutes, final reports, AI answers, and uploaded documents with instant snippet previews and jump-to-session navigation.
+
 ## [v0.4.0] - 2026-12-14
 
 ### Added

@@ -425,6 +425,31 @@ function MainApp() {
               if (!prev || prev.transcripts.some((t) => t.id === seg.id)) return prev;
               return { ...prev, transcripts: [...prev.transcripts, seg] };
             });
+          } else if (type === 'transcript_updated') {
+            const { segment: updatedSeg, removed_ids } = payload as {
+              segment: TranscriptSegment;
+              removed_ids?: string[];
+            };
+            const rmSet = new Set(removed_ids || []);
+            setSession((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                transcripts: prev.transcripts
+                  .filter((t) => !rmSet.has(t.id))
+                  .map((t) => (t.id === updatedSeg.id ? updatedSeg : t)),
+                answers: prev.answers.map((a) =>
+                  a.related_segment_id && rmSet.has(a.related_segment_id)
+                    ? { ...a, related_segment_id: updatedSeg.id }
+                    : a,
+                ),
+                critiques: prev.critiques.map((c) =>
+                  c.related_segment_id && rmSet.has(c.related_segment_id)
+                    ? { ...c, related_segment_id: updatedSeg.id }
+                    : c,
+                ),
+              };
+            });
           } else if (type === 'answer_created') {
             const card = payload as AnswerCard;
             setSession((prev) => {
@@ -750,6 +775,30 @@ function MainApp() {
     }
   };
 
+  const handleEditTranscript = async (
+    segmentId: string,
+    text: string,
+    mergeRemoveIds: string[],
+  ) => {
+    if (!session) return;
+    try {
+      const res = await api.updateTranscriptSegment(session.id, segmentId, text, mergeRemoveIds);
+      const rmSet = new Set(res.removed_ids || []);
+      setSession((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          transcripts: prev.transcripts
+            .filter((t) => !rmSet.has(t.id))
+            .map((t) => (t.id === res.segment.id ? res.segment : t)),
+        };
+      });
+      pushNotice('info', '已保存听写修正');
+    } catch (err) {
+      pushNotice('error', `修正失败: ${(err as Error).message}`);
+    }
+  };
+
   const handleFinishReport = async () => {
     if (!session) return;
     await stopCapture();
@@ -934,11 +983,11 @@ function MainApp() {
             isRecording={recordingSource !== 'none'}
             isMaximized={isMaximized}
             searchQuery={searchQuery}
-            onSearchChange={(q) => {
-              setSearchQuery(q);
-              if (q.trim() && activeNav !== 'materials' && activeNav !== 'history') {
-                setActiveNav('materials');
-              }
+            onSearchChange={(q) => setSearchQuery(q)}
+            onSelectSearchHit={async (hit) => {
+              setSearchQuery('');
+              await openSessionById(hit.session_id);
+              pushNotice('info', `已跳转到「${hit.title}」（命中：${hit.match_field}）`);
             }}
             onSelectNav={handleSelectNav}
             onNewSession={() =>
@@ -971,6 +1020,7 @@ function MainApp() {
               onToggleMiniWindow={() => toggleFloatingOverlay('course_mini')}
               onOpenContext={() => setContextOpen(true)}
               onImportAudio={handleImportAudio}
+              onEditTranscript={handleEditTranscript}
               onFinishReport={handleFinishReport}
               onViewReport={() => setReportOpen(true)}
             />

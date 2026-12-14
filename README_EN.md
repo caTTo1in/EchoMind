@@ -37,6 +37,7 @@ Unlike traditional voice-to-text tools that only dump raw transcripts without un
 
 - **High-Density Continuous Transcript Stream (Left)**:
   - Powered by **free offline local SenseVoice (`sherpa-onnx`) + Silero Neural VAD** for accurate noise-resistant segmentation, acoustic echo deduplication, and live word-by-word streaming preview;
+  - Includes a **custom domain glossary / hotword correction dictionary** (`wrong -> right` rules applied live & offline) plus **double-click inline editing** to fix ASR typos on the spot;
   - When a tricky claim, implicit assumption, or question is detected, a compact **`? Question Pill`** appears inline right below the paragraph — click **Answer** to stream a concise explanation in place, or **+ Save to Notes** in one click.
 - **Offline Audio File Import (Top-Right "Import Audio")**:
   - Import existing lecture/meeting recordings (`.wav` natively with zero extra dependencies; `.mp3` / `.m4a` / `.aac` / `.ogg` / `.flac` / `.webm` via local `ffmpeg`). EchoMind runs **Silero Neural VAD segmentation + free local SenseVoice batch transcription**, saves the playable recording, and auto-generates structured minutes.
@@ -108,8 +109,10 @@ Every shortcut below can be re-recorded directly in **Settings → Global Hotkey
 - **Clean Separation of Drafts vs. Archived Library**:
   - Unfinished or unsummarized sessions stay in **Drafts** (rename, archive, or permanently delete along with recordings);
   - Summarized or manually archived sessions move into **Library**.
-- **Folder Tree & Native Drag-and-Drop**:
+- **Folder Tree, Drag-and-Drop, One-Click Export & Global Full-Text Search**:
   - Create custom folders (e.g., `Systems`, `Machine Learning`, `Interview Debriefs`) and drag sessions straight into them;
+  - **One-click export** to a complete Markdown study bundle (minutes + notes + Q&A citations + full transcript for Obsidian / Notion) or standard `.srt` subtitles;
+  - **Global full-text search** in the top bar searches across every session's transcripts, notes, minutes, answers, and slides with instant snippet previews;
   - Review full Markdown reports, inspect transcripts, play back saved WAV audio, attach supplementary files, or launch original documents natively.
 
 ---

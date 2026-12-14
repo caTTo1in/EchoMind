@@ -175,6 +175,19 @@ export interface AppSettings {
   vad_silence_ms: number;
   audio_loopback_device?: string;
   audio_mic_device?: string;
+  glossary_terms?: string;
+}
+
+export interface SearchHit {
+  session_id: string;
+  title: string;
+  mode: SessionMode;
+  archived: boolean;
+  folder: string;
+  created_at: string;
+  match_field: string;
+  match_count: number;
+  snippet: string;
 }
 
 export interface AudioDeviceItem {
