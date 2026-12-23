@@ -1,0 +1,103 @@
+name: Build & Release Windows Installer
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows Setup (.exe) & Portable (.zip)
+    runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install backend dependencies, local ASR runtime & PyInstaller
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt sherpa-onnx PyAudioWPatch pyinstaller
+
+      - name: Download Silero neural VAD model (~1.8 MB)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path models | Out-Null
+          python -c "from pathlib import Path; import sys; sys.path.insert(0, 'backend/scripts'); from download_local_asr import download_silero_vad; download_silero_vad(Path('models'))"
+          if (-not (Test-Path "models/silero_vad.onnx")) {
+            throw "Failed to download silero_vad.onnx"
+          }
+
+      - name: Build standalone backend executable (PyInstaller)
+        working-directory: backend
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean echomind_backend.spec
+          if (-not (Test-Path "dist/echomind-backend/echomind-backend.exe")) {
+            throw "echomind-backend.exe not generated"
+          }
+
+      - name: Build frontend static bundle
+        working-directory: frontend
+        shell: pwsh
+        run: |
+          npm ci
+          npm run build
+
+      - name: Package Windows NSIS Installer (.exe) & Portable (.zip)
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          npm install
+          npm run dist:win
+          Get-ChildItem -Path release -File | Select-Object Name, Length
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          body: |
+            ## Windows 一键安装包（零 Python / Node.js 环境要求）
+
+            - **`EchoMind-Setup-*.exe`**（推荐）：标准 Windows 安装向导，双击一路下一步自动创建桌面快捷方式，打开即用。
+            - **`EchoMind-*-win-x64.zip`**：绿色免安装版，解压后双击 `EchoMind.exe` 直接运行。
+
+            ### 首次打开只需 2 步
+            1. 点击右上角 **设置**，填入你自己的 DeepSeek / OpenAI / 本地 Ollama API Key 并保存；
+            2. 在设置页「语音转文字（ASR）」卡片中点击 **「一键下载免费模型 (~228MB)」**，即可永久免费离线逐字听写，全程无需命令行！
+
+            ---
+
+            ## Windows One-Click Installer (No Python / Node.js Required)
+
+            - **`EchoMind-Setup-*.exe`** *(Recommended)*: Standard Windows installer with Desktop & Start Menu shortcuts.
+            - **`EchoMind-*-win-x64.zip`**: Portable edition — extract and double-click `EchoMind.exe`.
+          files: |
+            desktop/release/EchoMind-Setup-*.exe
+            desktop/release/EchoMind-*-win-x64.zip
+
+      - name: Upload build artifacts (for manual workflow runs)
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        uses: actions/upload-artifact@v4
+        with:
+          name: EchoMind-Windows-Installer
+          path: |
+            desktop/release/EchoMind-Setup-*.exe
+            desktop/release/EchoMind-*-win-x64.zip

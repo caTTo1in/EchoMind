@@ -41,4 +41,9 @@ class ASRRegistry:
         return self._provider
 
 
+    def invalidate(self) -> None:
+        self._signature = None
+        self._provider = None
+
+
 asr_registry = ASRRegistry()

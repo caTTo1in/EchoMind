@@ -14,7 +14,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, W
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 
-from app.config import settings_manager
+from app.config import FRONTEND_DIST_DIR, settings_manager
 from app.models.schemas import (
     AddTextDocRequest,
     ChatRequest,
@@ -40,6 +40,7 @@ from app.services.audio_recorder import audio_recorder
 from app.services.doc_parser import parse_file_bytes
 from app.services.glossary import apply_glossary_corrections
 from app.services.llm_client import close_llm_clients
+from app.services.model_downloader import model_download_manager
 from app.services.session_store import session_store
 from app.services.system_audio import (
     WindowsDualTrackCapturer,
@@ -368,6 +369,16 @@ async def test_llm_connection(req: TestLLMRequest) -> Dict[str, Any]:
 @app.get("/api/audio-devices")
 async def get_audio_devices() -> Dict[str, Any]:
     return list_audio_devices()
+
+
+@app.post("/api/asr/download-local")
+async def start_local_asr_download() -> Dict[str, Any]:
+    return model_download_manager.start()
+
+
+@app.get("/api/asr/download-status")
+async def get_local_asr_download_status() -> Dict[str, Any]:
+    return model_download_manager.status()
 
 
 @app.get("/api/search")
@@ -1204,7 +1215,7 @@ async def session_ws(ws: WebSocket, session_id: str) -> None:
 
 # ---------------- Standalone Built Frontend Serving ----------------
 
-_FRONTEND_DIST = (Path(__file__).resolve().parents[2] / "frontend" / "dist").resolve()
+_FRONTEND_DIST = FRONTEND_DIST_DIR.resolve()
 
 
 @app.get("/{full_path:path}")

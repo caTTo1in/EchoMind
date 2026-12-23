@@ -13,6 +13,7 @@ import {
   RefreshCw,
   RotateCcw,
   BookMarked,
+  Download,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import type { AppSettings, AudioDevicesResponse, HotkeyMap, StatusBundle } from '../types';
@@ -85,6 +86,16 @@ export const SettingsModal: React.FC<Props> = ({ open, statusBundle, onClose, on
   const [hotkeyStatus, setHotkeyStatus] = useState<{ ok: boolean; msg: string } | null>(null);
   const isDesktop = Boolean(window.electronAPI?.isDesktop);
 
+  const [asrDl, setAsrDl] = useState<{
+    status: string;
+    progress_pct: number;
+    downloaded_mb: number;
+    total_mb: number;
+    current_file: string;
+    message: string;
+    error: string;
+  } | null>(null);
+
   const fetchAudioDevices = async () => {
     setLoadingDevices(true);
     try {
@@ -109,8 +120,52 @@ export const SettingsModal: React.FC<Props> = ({ open, statusBundle, onClose, on
       window.electronAPI?.getHotkeys?.().then((res) => {
         if (res?.hotkeys) setHotkeys(res.hotkeys);
       });
+      api.getLocalAsrDownloadStatus().then((st) => {
+        if (st && st.status !== 'idle') setAsrDl(st);
+      }).catch(() => {});
     }
   }, [statusBundle, open]);
+
+  useEffect(() => {
+    if (!open || !asrDl || (asrDl.status !== 'downloading' && asrDl.status !== 'extracting')) {
+      return;
+    }
+    const timer = window.setInterval(async () => {
+      try {
+        const st = await api.getLocalAsrDownloadStatus();
+        setAsrDl(st);
+        if (st.status === 'done') {
+          window.clearInterval(timer);
+          await onSave({
+            asr_provider: 'local_sherpa',
+            sherpa_model_dir: st.model_dir,
+          });
+        } else if (st.status === 'error') {
+          window.clearInterval(timer);
+        }
+      } catch {
+        // keep polling
+      }
+    }, 900);
+    return () => window.clearInterval(timer);
+  }, [open, asrDl?.status, onSave]);
+
+  const handleStartLocalAsrDownload = async () => {
+    try {
+      const st = await api.startLocalAsrDownload();
+      setAsrDl(st);
+    } catch (err) {
+      setAsrDl({
+        status: 'error',
+        progress_pct: 0,
+        downloaded_mb: 0,
+        total_mb: 0,
+        current_file: '',
+        message: '无法启动下载',
+        error: (err as Error).message,
+      });
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -364,16 +419,62 @@ export const SettingsModal: React.FC<Props> = ({ open, statusBundle, onClose, on
               <span>语音转文字（ASR）引擎</span>
             </div>
 
-            <div className="flex items-start gap-2 rounded-xl border border-[#E6E8EE] bg-[#FAFBFD] p-3 text-xs">
-              {statusBundle.asr_status.ready ? (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" />
-              ) : (
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#C27803]" />
-              )}
-              <div>
-                <div className="font-semibold text-[#111318]">{statusBundle.asr_status.name}</div>
-                <div className="text-[11px] text-[#6B7280]">{statusBundle.asr_status.hint}</div>
+            <div className="space-y-2.5 rounded-xl border border-[#E6E8EE] bg-[#FAFBFD] p-3 text-xs">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2">
+                  {statusBundle.asr_status.ready ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" />
+                  ) : (
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#C27803]" />
+                  )}
+                  <div>
+                    <div className="font-semibold text-[#111318]">{statusBundle.asr_status.name}</div>
+                    <div className="text-[11px] text-[#6B7280]">{statusBundle.asr_status.hint}</div>
+                  </div>
+                </div>
+
+                {!statusBundle.asr_status.ready &&
+                  form.asr_provider === 'local_sherpa' &&
+                  asrDl?.status !== 'downloading' &&
+                  asrDl?.status !== 'extracting' && (
+                    <button
+                      type="button"
+                      onClick={handleStartLocalAsrDownload}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#0F5E59] px-3 py-1 text-[11px] font-medium text-white shadow-xs transition hover:bg-[#0D4F4B]"
+                    >
+                      <Download className="h-3 w-3" />
+                      <span>一键下载免费模型 (~228MB)</span>
+                    </button>
+                  )}
               </div>
+
+              {asrDl && (asrDl.status === 'downloading' || asrDl.status === 'extracting') && (
+                <div className="space-y-1.5 border-t border-[#E6E8EE] pt-2">
+                  <div className="flex items-center justify-between text-[11px] text-[#0F5E59]">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      {asrDl.message || `正在下载 ${asrDl.current_file}`}
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {asrDl.total_mb > 0
+                        ? `${asrDl.downloaded_mb} / ${asrDl.total_mb} MB (${asrDl.progress_pct}%)`
+                        : `${asrDl.progress_pct}%`}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E6E8EE]">
+                    <div
+                      className="h-full rounded-full bg-[#0F5E59] transition-all duration-300"
+                      style={{ width: `${Math.max(4, asrDl.progress_pct)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {asrDl && asrDl.status === 'error' && (
+                <div className="rounded-lg bg-[#FEF2F2] px-2.5 py-1.5 text-[11px] text-[#B91C1C]">
+                  {asrDl.message} {asrDl.error ? `（${asrDl.error}）` : ''}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-3 gap-2 text-xs">

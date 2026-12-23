@@ -1,12 +1,76 @@
 {
   "name": "echomind-desktop",
-  "version": "0.1.0",
-  "description": "EchoMind translucent desktop overlay wrapper for Interview HUD & Classroom Mode",
+  "productName": "EchoMind",
+  "version": "0.6.0",
+  "description": "EchoMind translucent desktop copilot for real-time lecture notes and interview preparation",
+  "author": "caTTo1in",
+  "license": "MIT",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis zip"
   },
   "devDependencies": {
-    "electron": "^33.2.0"
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.catto1in.echomind",
+    "productName": "EchoMind",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "assets/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../backend/dist/echomind-backend",
+        "to": "backend",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../frontend/dist",
+        "to": "frontend-dist",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../models/silero_vad.onnx",
+        "to": "models/silero_vad.onnx"
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "EchoMind-${version}-win-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "EchoMind",
+      "artifactName": "EchoMind-Setup-${version}.exe"
+    }
   }
 }

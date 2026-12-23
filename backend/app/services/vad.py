@@ -8,8 +8,12 @@ import numpy as np
 
 
 def _find_silero_vad_model() -> Optional[Path]:
+    from app.config import BUNDLED_MODELS_DIR, MODELS_DIR
+
     root = Path(__file__).resolve().parents[3]
     candidates = [
+        MODELS_DIR / "silero_vad.onnx",
+        BUNDLED_MODELS_DIR / "silero_vad.onnx",
         root / "models" / "silero_vad.onnx",
         root / "backend" / "models" / "silero_vad.onnx",
         Path("models/silero_vad.onnx"),

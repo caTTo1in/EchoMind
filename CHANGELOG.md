@@ -2,6 +2,14 @@
 
 All notable changes to **EchoMind** are documented in this file.
 
+## [v0.6.0] - 2026-12-23
+
+### Added
+- **Standalone Windows Installer (`EchoMind-Setup.exe`) & Portable Edition**: Added PyInstaller (`backend/echomind_backend.spec`, `backend/run_server.py`) + Electron Builder NSIS/ZIP packaging (`desktop/package.json`) and automated GitHub Actions Release workflow (`.github/workflows/release.yml`) — zero Python, Node.js, or terminal required!
+- **In-App One-Click Local ASR Model Downloader**: Added `POST /api/asr/download-local` & `GET /api/asr/download-status` (`backend/app/services/model_downloader.py`) plus a live progress bar button right inside **Settings → 语音转文字 (ASR)** to download the free offline SenseVoice model (~228 MB) & Silero VAD without touching a terminal.
+- **Writable User-Data Isolation (`ECHOMIND_DATA_DIR`)**: Packaged `.exe` stores `config.local.json`, `data/`, and `models/` safely under `%APPDATA%\EchoMind` so user data survives app upgrades and requires no Administrator privileges.
+- **Double-Click Source Installer (`一键安装EchoMind.bat`)**: Upgraded `setup.ps1` with automatic `winget` Python/Node detection, China high-speed mirrors (Tsinghua PyPI, npmmirror, Electron mirror), Desktop shortcut creation, and auto-launch.
+
 ## [v0.5.0] - 2026-12-14
 
 ### Added

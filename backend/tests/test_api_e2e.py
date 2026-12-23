@@ -36,6 +36,12 @@ def test_health_and_audio_devices_endpoints(isolated_app) -> None:
     assert isinstance(dev["speakers"], list)
     assert isinstance(dev["mics"], list)
 
+    r_dl = isolated_app.get("/api/asr/download-status")
+    assert r_dl.status_code == 200
+    dl = r_dl.json()
+    assert dl["status"] in ("idle", "downloading", "extracting", "done", "error")
+    assert "progress_pct" in dl
+
 
 def test_settings_update_and_test_llm_validation(isolated_app) -> None:
     r_put = isolated_app.put(

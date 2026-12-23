@@ -195,23 +195,23 @@ EchoMind/
 - **Python**: 3.9+
 - **Node.js**: 18+
 
-### Option 1: Windows One-Click Setup (Recommended)
+### Option 1: Download Windows One-Click Installer `.exe` (Recommended · Zero Dependencies)
 
-1. Clone this repository and run the setup script in **PowerShell** from the project root:
+**No Python, no Node.js, no terminal required!**
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\setup.ps1
-```
+1. Go to [**GitHub Releases**](https://github.com/caTTo1in/EchoMind/releases/latest) and download:
+   - **`EchoMind-Setup-x.y.z.exe`** (Standard Windows installer with Desktop & Start Menu shortcuts); or
+   - **`EchoMind-x.y.z-win-x64.zip`** (Portable edition — extract and double-click `EchoMind.exe`).
+2. Launch **EchoMind** from your Desktop shortcut.
+3. Click **Settings** in the top-right corner:
+   - Enter your DeepSeek / OpenAI / Ollama API Key and save;
+   - Click **"一键下载免费模型 (~228MB)"** in the ASR card to download the free offline SenseVoice model right inside the app with a live progress bar.
 
-This automatically:
-- Creates the Python venv and installs backend dependencies, `sherpa-onnx`, and `PyAudioWPatch`;
-- Downloads the free offline **SenseVoice** model (~228 MB);
-- Installs frontend dependencies and builds the static production bundle;
-- Installs the Electron desktop shell and creates an **`EchoMind.lnk`** shortcut in the project root.
+### Option 2: Double-Click Source Installer (`一键安装EchoMind.bat`)
 
-2. **Double-click `EchoMind.lnk`** (or `启动EchoMind.bat`) to launch EchoMind like a native desktop app — no browser tabs or terminal windows needed.
-
-3. Open **Settings** in the top-right corner, choose DeepSeek / OpenAI / Ollama, enter your own API Key, click **Test Connection**, and save.
+If you downloaded the source repository ZIP:
+1. Double-click **`一键安装EchoMind.bat`** in the project root (automatically checks Python & Node.js via `winget`, uses fast mirrors, downloads offline models, builds the app, creates a Desktop shortcut, and launches EchoMind).
+2. To build the `.exe` installer locally yourself, run `powershell -ExecutionPolicy Bypass -File .\build-installer.ps1`.
 
 ### Option 2: Manual Developer Setup
 

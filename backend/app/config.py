@@ -10,11 +10,32 @@ from pydantic import BaseModel, Field
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-CONFIG_LOCAL_PATH = ROOT_DIR / "config.local.json"
-DATA_DIR = ROOT_DIR / "data" / "sessions"
-DEFAULT_SHERPA_MODEL_DIR = ROOT_DIR / "models" / "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
 
-load_dotenv(ROOT_DIR / ".env")
+# In packaged Electron builds, ECHOMIND_DATA_DIR points to a writable userData folder
+# (e.g. %APPDATA%\EchoMind) so Program Files stays read-only and data survives upgrades.
+_ENV_DATA_DIR = os.getenv("ECHOMIND_DATA_DIR", "").strip()
+APP_HOME = Path(_ENV_DATA_DIR).resolve() if _ENV_DATA_DIR else ROOT_DIR
+
+CONFIG_LOCAL_PATH = APP_HOME / "config.local.json"
+DATA_DIR = APP_HOME / "data" / "sessions"
+MODELS_DIR = APP_HOME / "models"
+BUNDLED_MODELS_DIR = (
+    Path(os.environ["ECHOMIND_BUNDLED_MODELS_DIR"]).resolve()
+    if os.getenv("ECHOMIND_BUNDLED_MODELS_DIR", "").strip()
+    else ROOT_DIR / "models"
+)
+FRONTEND_DIST_DIR = (
+    Path(os.environ["ECHOMIND_FRONTEND_DIST"]).resolve()
+    if os.getenv("ECHOMIND_FRONTEND_DIST", "").strip()
+    else ROOT_DIR / "frontend" / "dist"
+)
+DEFAULT_SHERPA_MODEL_DIR = (
+    MODELS_DIR / "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
+)
+
+load_dotenv(APP_HOME / ".env")
+if APP_HOME != ROOT_DIR:
+    load_dotenv(ROOT_DIR / ".env")
 
 
 class AppSettings(BaseModel):

@@ -290,6 +290,32 @@ export const api = {
     return request<AudioDevicesResponse>('/audio-devices');
   },
 
+  startLocalAsrDownload(): Promise<{
+    status: string;
+    progress_pct: number;
+    downloaded_mb: number;
+    total_mb: number;
+    current_file: string;
+    message: string;
+    error: string;
+    model_dir: string;
+  }> {
+    return request('/asr/download-local', { method: 'POST' });
+  },
+
+  getLocalAsrDownloadStatus(): Promise<{
+    status: string;
+    progress_pct: number;
+    downloaded_mb: number;
+    total_mb: number;
+    current_file: string;
+    message: string;
+    error: string;
+    model_dir: string;
+  }> {
+    return request('/asr/download-status');
+  },
+
   async importAudioFile(
     sessionId: string,
     file: File,

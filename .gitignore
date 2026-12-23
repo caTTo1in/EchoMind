@@ -22,8 +22,11 @@ backend/config.local.json
 # Node, Frontend & Desktop builds
 node_modules/
 frontend/dist/
+backend/build/
+backend/dist/
 desktop/dist/
 desktop/out/
+desktop/release/
 *.tsbuildinfo
 *.log
 *.lnk

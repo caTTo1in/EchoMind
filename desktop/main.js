@@ -7,22 +7,34 @@ const path = require('path');
 const ROOT_DIR = path.resolve(__dirname, '..');
 const BACKEND_DIR = path.join(ROOT_DIR, 'backend');
 const ICON_PNG_PATH = path.join(__dirname, 'assets', 'icon.png');
-const LOG_PATH = path.join(__dirname, 'startup.log');
 const BACKEND_HOST = '127.0.0.1';
 const BACKEND_PORT = 8000;
 const APP_URL = process.env.ECHOMIND_UI_URL || `http://${BACKEND_HOST}:${BACKEND_PORT}`;
 
+function getLogPath() {
+  try {
+    if (app.isPackaged) {
+      const dir = app.getPath('userData');
+      fs.mkdirSync(dir, { recursive: true });
+      return path.join(dir, 'startup.log');
+    }
+  } catch {
+    // fallback below
+  }
+  return path.join(__dirname, 'startup.log');
+}
+
 function log(msg) {
   const line = `[${new Date().toISOString()}] ${msg}\n`;
   try {
-    fs.appendFileSync(LOG_PATH, line, 'utf8');
+    fs.appendFileSync(getLogPath(), line, 'utf8');
   } catch {
     // ignore
   }
 }
 
 try {
-  fs.writeFileSync(LOG_PATH, '', 'utf8');
+  fs.writeFileSync(getLogPath(), '', 'utf8');
 } catch {
   // ignore
 }
@@ -144,19 +156,42 @@ async function ensureBackendRunning() {
     return true;
   }
 
-  const venvPython = path.join(BACKEND_DIR, '.venv', 'Scripts', 'python.exe');
-  const pythonBin = fs.existsSync(venvPython) ? venvPython : 'python';
-  log(`Spawning backend with: ${pythonBin}`);
+  const packagedBackendExe = path.join(process.resourcesPath || '', 'backend', 'echomind-backend.exe');
+  if (app.isPackaged && fs.existsSync(packagedBackendExe)) {
+    const userDataDir = app.getPath('userData');
+    fs.mkdirSync(userDataDir, { recursive: true });
+    const frontendDist = path.join(process.resourcesPath, 'frontend-dist');
+    const bundledModels = path.join(process.resourcesPath, 'models');
+    log(`Spawning packaged backend: ${packagedBackendExe} (dataDir=${userDataDir})`);
 
-  backendProc = spawn(
-    pythonBin,
-    ['-m', 'uvicorn', 'app.main:app', '--host', BACKEND_HOST, '--port', String(BACKEND_PORT)],
-    {
-      cwd: BACKEND_DIR,
+    backendProc = spawn(packagedBackendExe, [], {
+      cwd: path.dirname(packagedBackendExe),
       windowsHide: true,
       stdio: 'ignore',
-    },
-  );
+      env: {
+        ...process.env,
+        ECHOMIND_DATA_DIR: userDataDir,
+        ECHOMIND_FRONTEND_DIST: frontendDist,
+        ECHOMIND_BUNDLED_MODELS_DIR: bundledModels,
+        ECHOMIND_HOST: BACKEND_HOST,
+        ECHOMIND_PORT: String(BACKEND_PORT),
+      },
+    });
+  } else {
+    const venvPython = path.join(BACKEND_DIR, '.venv', 'Scripts', 'python.exe');
+    const pythonBin = fs.existsSync(venvPython) ? venvPython : 'python';
+    log(`Spawning dev backend with: ${pythonBin}`);
+
+    backendProc = spawn(
+      pythonBin,
+      ['-m', 'uvicorn', 'app.main:app', '--host', BACKEND_HOST, '--port', String(BACKEND_PORT)],
+      {
+        cwd: BACKEND_DIR,
+        windowsHide: true,
+        stdio: 'ignore',
+      },
+    );
+  }
 
   backendProc.on('error', (err) => {
     log(`Backend spawn error: ${err.message}`);
@@ -166,14 +201,15 @@ async function ensureBackendRunning() {
     backendProc = null;
   });
 
-  for (let i = 0; i < 60; i += 1) {
+  // Allow up to 30s on cold first start (Windows Defender scan of packaged exe)
+  for (let i = 0; i < 120; i += 1) {
     if (await checkBackendHealth()) {
       log(`Backend became ready after ${(i + 1) * 250}ms`);
       return true;
     }
     await new Promise((r) => setTimeout(r, 250));
   }
-  log('Backend health check timed out after 15s');
+  log('Backend health check timed out after 30s');
   return false;
 }
 
