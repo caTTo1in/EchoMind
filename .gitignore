@@ -22,6 +22,7 @@ backend/config.local.json
 # Node, Frontend & Desktop builds
 node_modules/
 frontend/dist/
+mobile/dist/
 backend/build/
 backend/dist/
 desktop/dist/

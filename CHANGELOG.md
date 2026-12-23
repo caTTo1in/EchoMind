@@ -2,6 +2,14 @@
 
 All notable changes to **EchoMind** are documented in this file.
 
+## [v0.7.0] - 2026-12-23
+
+### Added
+- **Standalone Mobile PWA (`mobile/`)**: Added a zero-backend, mobile-first PWA (React 19 + TypeScript + Tailwind v4 + Service Worker + Web App Manifest) designed for iPhone Safari, iPad, and Android Chrome — installable directly to the phone home screen with 100% local browser storage.
+- **Dual Mobile ASR Engines**: Supports zero-key free browser Web Speech API live transcription AND high-accuracy cloud ASR (SiliconFlow `FunAudioLLM/SenseVoiceSmall`, Groq Whisper, OpenAI Whisper) with adaptive VAD and offline phone audio upload.
+- **Mobile Teleprompter & Prep Suite**: Eye-friendly dark mobile teleprompter (ZH/EN toggle, quick private memo sheet), JD/Resume/Self-Intro/STAR flashcards, Mock Interview coach, full-text local Library search, Markdown export, and domain glossary correction.
+- **GitHub Pages Auto-Deploy (`.github/workflows/pages.yml`)**: Automatically builds and deploys the Mobile PWA with free HTTPS to `https://catto1in.github.io/EchoMind/`.
+
 ## [v0.6.0] - 2026-12-23
 
 ### Added

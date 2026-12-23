@@ -56,6 +56,12 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: Type-check & build mobile PWA
+        working-directory: mobile
+        run: |
+          npm install
+          npm run build
+
       - name: Syntax check Electron desktop scripts
         run: |
           node -c desktop/main.js

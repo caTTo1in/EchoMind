@@ -223,7 +223,17 @@ EchoMind/
 
 ---
 
-### 方式二：开发者手动分步启动
+### 方式三：手机 / 平板免电脑直用（移动端 PWA 网页版）
+
+出门在外或线下教室没带电脑？直接用 **iPhone Safari / Android Chrome** 打开在线移动端 PWA（由本仓库 `mobile/` 自动部署至 GitHub Pages，自带 HTTPS 麦克风权限，100% 手机本地存储）：
+
+- **访问地址**：[`https://catto1in.github.io/EchoMind/`](https://catto1in.github.io/EchoMind/)
+- **安装到手机桌面**：iPhone 点底部「分享 → 添加到主屏幕」/ Android 点右上角菜单「安装应用」，即可像原生 App 一样全屏运行；
+- **功能覆盖**：手机实时听写（支持浏览器免费原生语音识别 & 硅基流动 SenseVoice / Groq 云端高精度识别）、导入手机录音、实时纪要与笔记、深色护眼面试提词器（中英切换 + STAR 闪卡 + 私密备忘 + 模拟面试）、术语纠偏与一键导出 Markdown。
+
+---
+
+### 方式四：开发者手动分步启动
 
 <details>
 <summary>点击展开手动安装与开发热重载步骤</summary>

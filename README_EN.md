@@ -213,7 +213,15 @@ If you downloaded the source repository ZIP:
 1. Double-click **`一键安装EchoMind.bat`** in the project root (automatically checks Python & Node.js via `winget`, uses fast mirrors, downloads offline models, builds the app, creates a Desktop shortcut, and launches EchoMind).
 2. To build the `.exe` installer locally yourself, run `powershell -ExecutionPolicy Bypass -File .\build-installer.ps1`.
 
-### Option 2: Manual Developer Setup
+### Option 3: Mobile & Tablet PWA (iPhone / Android · No PC Required)
+
+On the go or in an offline classroom? Open EchoMind's standalone **Mobile PWA** (`mobile/`, deployed with HTTPS via GitHub Pages; 100% local phone storage):
+
+- **URL**: [`https://catto1in.github.io/EchoMind/`](https://catto1in.github.io/EchoMind/)
+- **Add to Home Screen**: Tap **Share → Add to Home Screen** on iOS Safari or **Install App** on Android Chrome for a full-screen app experience.
+- Includes live microphone transcription (free browser Web Speech API or SiliconFlow SenseVoice / Groq / OpenAI), audio upload, structured minutes, dark interview teleprompter (ZH/EN), STAR flashcards, mock interviews, glossary correction, and Markdown export.
+
+### Option 4: Manual Developer Setup
 
 <details>
 <summary>Expand manual installation & dev hot-reload steps</summary>
