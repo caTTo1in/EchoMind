@@ -8,10 +8,18 @@ Usage:
 """
 from __future__ import annotations
 
+import sys
 import tarfile
 from pathlib import Path
 
 import httpx
+
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 
 MODEL_NAME = "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17"
 HF_MIRROR_BASE = f"https://hf-mirror.com/csukuangfj/{MODEL_NAME}/resolve/main"

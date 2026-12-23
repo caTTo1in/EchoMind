@@ -25,6 +25,12 @@ hiddenimports = [
     "websockets.legacy.server",
     "multipart",
     "python_multipart",
+    "anyio._backends._asyncio",
+    "httpx",
+    "httpcore",
+    "h11",
+    "pypdf",
+    "dotenv",
 ]
 
 hiddenimports += collect_submodules("app")
