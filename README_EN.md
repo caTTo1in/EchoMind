@@ -78,7 +78,8 @@ Unlike traditional voice-to-text tools that only dump raw transcripts without un
 
 - **Native Pixel-Transparent Liquid Glass Overlay**:
   - Click **Launch Transparent HUD** to shrink into an always-on-top translucent overlay (`10%–92%` opacity slider, light/dark glass themes) while keeping underlying windows clearly visible;
-  - Generates **One-Line Hook + Spoken Bullet Outline** grounded in your resume, JD, self-intro, and STAR cards, plus a **Follow-Up Risk Alert** card below.
+  - Generates a crisp, distraction-free **One-Line Hook + Spoken Bullet Outline** grounded in your resume, JD, self-intro, and STAR cards;
+  - Live HUD subtitles display **only the interviewer's speech** so your own answers never clutter the overlay, while silently recording your mic in the background for context-aware follow-up answers and complete post-interview debriefs (toggleable in Settings for Bluetooth headsets).
 - **Minimal Focus Mode (`Alt + Shift + F`)**:
   - Hides header, alerts, and footer to leave only **AI Answer + Live Subtitles + Quick Input + Compact Hotkey Bar**.
 - **Independent Resizable Transparent Memo Window (`Alt + Shift + M`)**:

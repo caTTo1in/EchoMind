@@ -175,6 +175,7 @@ export interface AppSettings {
   vad_silence_ms: number;
   audio_loopback_device?: string;
   audio_mic_device?: string;
+  interview_capture_mic?: boolean;
   glossary_terms?: string;
 }
 

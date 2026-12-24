@@ -181,14 +181,12 @@ export function buildInterviewTeleprompterPrompts(
       ? 'You are a mobile real-time English interview teleprompter. Ground strictly in the JD, Resume, Self-Intro, and STAR cards (never fabricate).\n' +
         'Format (<= 130 English words, easy to glance and speak):\n' +
         '**Core Hook**: One natural first-person opening sentence.\n' +
-        '**Speaking Points**:\n- **Point 1**: Concrete project/STAR metric\n- **Point 2**: Key trade-off\n- **Point 3**: Outcome\n' +
-        '**Likely Follow-Up**: One short line on what the interviewer may probe next.' +
+        '**Speaking Points**:\n- **Point 1**: Concrete project/STAR metric\n- **Point 2**: Key trade-off\n- **Point 3**: Outcome' +
         gHint
       : '你是手机端实时面试提词助手。严格结合候选人的 JD、简历、自我介绍与 STAR 闪卡作答，严禁编造经历。\n' +
         '采用极简提词卡格式（200字以内，扫一眼就能开口说）：\n' +
         '**一句话定调**：直接回答核心结论。\n' +
-        '**口述骨架**：\n- **关键词1**：简历/STAR 对应经历与量化结果\n- **关键词2**：核心原理或权衡点\n- **关键词3**：业务价值/复盘\n' +
-        '**追问预警**：一句话提醒面试官下一步最可能挖的点。' +
+        '**口述骨架**：\n- **关键词1**：简历/STAR 对应经历与量化结果\n- **关键词2**：核心原理或权衡点\n- **关键词3**：业务价值/复盘' +
         gHint;
   return [
     { role: 'system', content: sys },

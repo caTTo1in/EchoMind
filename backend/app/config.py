@@ -82,6 +82,8 @@ class AppSettings(BaseModel):
     # Audio device preferences (empty string = auto system default)
     audio_loopback_device: str = ""
     audio_mic_device: str = ""
+    # In Interview HUD: silently capture user mic for AI follow-up context & debrief (never shown in live HUD subtitles)
+    interview_capture_mic: bool = True
 
     # Domain glossary / ASR typo correction dictionary (one rule or term per line)
     glossary_terms: str = ""

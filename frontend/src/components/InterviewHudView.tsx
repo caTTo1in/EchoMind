@@ -8,7 +8,6 @@ import {
   Eye,
   EyeOff,
   Send,
-  AlertTriangle,
   Sparkles,
   ChevronDown,
   ChevronUp,
@@ -161,8 +160,11 @@ export const InterviewHudView: React.FC<Props> = ({
   const hasResume = session.documents.some((d) => d.category === 'resume');
   const latestAnswer = session.answers.length > 0 ? session.answers[session.answers.length - 1] : null;
   const previousAnswers = session.answers.length > 1 ? [...session.answers.slice(0, -1)].reverse() : [];
-  const latestFollowup = session.critiques.length > 0 ? session.critiques[session.critiques.length - 1] : null;
   const isRecording = recordingSource !== 'none';
+  // Interview HUD subtitles show ONLY the interviewer's words; user's own speech is silently
+  // recorded & fed to AI context + post-interview debrief without cluttering live captions.
+  const interviewerTranscripts = session.transcripts.filter((seg) => seg.speaker === 'speaker');
+  const interviewerInterim = interim && interim.speaker === 'speaker' ? interim : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -478,28 +480,8 @@ export const InterviewHudView: React.FC<Props> = ({
               <Briefcase className="mx-auto mb-1.5 h-5 w-5 text-emerald-400" strokeWidth={1.75} />
               <p className="text-xs font-semibold">面试透明小窗已就绪</p>
               <p className={`mt-1 text-[11px] leading-relaxed ${isLight ? 'text-[#525866]' : 'text-white/60'}`}>
-                点底部「共享面试音频」即可同时采集面试官与你的语音，1～2 秒出提词骨架。
+                点底部「共享面试音频」开始监听面试官提问，1～2 秒出提词骨架。
               </p>
-            </div>
-          )}
-
-          {/* Hidden in Focus Mode */}
-          {!focusMode && latestFollowup && (
-            <div
-              className={`rounded-2xl px-3.5 py-2.5 ${
-                isLight
-                  ? 'bg-[#FFF9EB]/85 text-[#92400E] shadow-[inset_0_0_0_1px_rgba(245,158,11,0.22)]'
-                  : 'bg-amber-500/14 text-amber-100 shadow-[inset_0_0_0_1px_rgba(245,158,11,0.25)]'
-              }`}
-            >
-              <div className="mb-0.5 flex items-center gap-1.5 text-[11px] font-semibold">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                <span>追问预警 · {latestFollowup.title}</span>
-              </div>
-              <p className="text-[11px] leading-relaxed opacity-90">{latestFollowup.analysis}</p>
-              {latestFollowup.suggested_question && (
-                <p className="mt-1 text-[11px] font-medium">{latestFollowup.suggested_question}</p>
-              )}
             </div>
           )}
 
@@ -531,45 +513,46 @@ export const InterviewHudView: React.FC<Props> = ({
             isLight ? 'border-black/[0.07] bg-white/30' : 'border-white/[0.1] bg-black/20'
           }`}
         >
-          {/* Always keep Live Transcript visible in Focus Mode too */}
+          {/* Always keep Live Transcript visible in Focus Mode too (Interviewer only!) */}
           {!focusMode && (
             <button
               type="button"
               onClick={() => setShowTranscript((v) => !v)}
               className="flex w-full items-center justify-between pb-1 text-[10px] opacity-65 hover:opacity-100"
             >
-              <span>实时字幕 ({session.transcripts.length})</span>
+              <span>面试官字幕 ({interviewerTranscripts.length})</span>
               {showTranscript ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
             </button>
           )}
 
-          {(focusMode || showTranscript) && (session.transcripts.length > 0 || interim?.text) && (
-            <div className="mb-1.5 max-h-20 space-y-1 overflow-y-auto text-[11px]">
-              {session.transcripts.slice(-2).map((seg) => (
-                <div key={seg.id} className="group flex items-start justify-between gap-2">
-                  <p className="truncate opacity-85">
-                    <span className="mr-1 font-semibold">{seg.speaker_label}:</span>
-                    {seg.text}
-                  </p>
-                  <button
-                    onClick={() => onForceAnswer(seg.text)}
-                    className="shrink-0 text-[10px] text-emerald-300 opacity-0 group-hover:opacity-100"
-                  >
-                    回答
-                  </button>
-                </div>
-              ))}
-              {interim?.text && (
-                <div className="flex items-start gap-1 font-medium text-emerald-300">
-                  <Zap className="mt-0.5 h-3 w-3 shrink-0" />
-                  <p className="truncate">
-                    {interim.speaker_label}: {interim.text}
-                    <span className="ml-0.5 inline-block h-3 w-0.5 animate-pulse bg-emerald-300 align-middle" />
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
+          {(focusMode || showTranscript) &&
+            (interviewerTranscripts.length > 0 || interviewerInterim?.text) && (
+              <div className="mb-1.5 max-h-20 space-y-1 overflow-y-auto text-[11px]">
+                {interviewerTranscripts.slice(-2).map((seg) => (
+                  <div key={seg.id} className="group flex items-start justify-between gap-2">
+                    <p className="truncate opacity-85">
+                      <span className="mr-1 font-semibold">{seg.speaker_label}:</span>
+                      {seg.text}
+                    </p>
+                    <button
+                      onClick={() => onForceAnswer(seg.text)}
+                      className="shrink-0 text-[10px] text-emerald-300 opacity-0 group-hover:opacity-100"
+                    >
+                      回答
+                    </button>
+                  </div>
+                ))}
+                {interviewerInterim?.text && (
+                  <div className="flex items-start gap-1 font-medium text-emerald-300">
+                    <Zap className="mt-0.5 h-3 w-3 shrink-0" />
+                    <p className="truncate">
+                      {interviewerInterim.speaker_label}: {interviewerInterim.text}
+                      <span className="ml-0.5 inline-block h-3 w-0.5 animate-pulse bg-emerald-300 align-middle" />
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
 
           {/* Quick Question Input (Kept in Focus Mode!) */}
           <form onSubmit={handleSubmit} className={focusMode ? 'flex items-center gap-1.5' : 'mb-2 flex items-center gap-1.5'}>
@@ -605,7 +588,11 @@ export const InterviewHudView: React.FC<Props> = ({
                   <button
                     onClick={handleStartSharedAudio}
                     className="em-btn h-7 bg-emerald-500 px-3 text-[11px] font-semibold text-white shadow-[0_0_14px_rgba(16,185,129,0.5)] hover:bg-emerald-400"
-                    title="同时开启系统内置音频（面试官）+ 麦克风（我）"
+                    title={
+                      statusBundle?.settings.interview_capture_mic === false
+                        ? '仅监听系统音频（面试官），不开启麦克风'
+                        : '采集面试官字幕（后台静默保留你的回答供 AI 衔接与面后复盘）'
+                    }
                   >
                     <Layers className="h-3.5 w-3.5" />
                     <span>共享面试音频</span>

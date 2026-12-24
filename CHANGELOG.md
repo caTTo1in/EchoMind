@@ -2,6 +2,14 @@
 
 All notable changes to **EchoMind** are documented in this file.
 
+## [v0.6.1] - 2026-12-24
+
+### Improved
+- **Cleaner Interview HUD Subtitles**: Live Interview HUD subtitles and streaming captions now display **only the interviewer's speech**, preventing your own answers from cluttering the window while silently keeping your audio in the background for smarter AI follow-up context, full WAV replay, and complete post-interview debriefs.
+- **Smarter `Alt+Shift+A` Targeting**: Fixed quick-answer hotkey in Interview Mode so it always targets the interviewer's latest question (never your own interim speech).
+- **Pure Interview Teleprompter**: Removed the interview follow-up warning box across Desktop HUD & Mobile PWA to keep the teleprompter ultra-clean, faster, and lower API cost (Classroom Mode's `?` doubt pills remain intact).
+- **Optional Mic Toggle in Settings**: Added `interview_capture_mic` in Settings → Audio Capture (enabled by default) for Bluetooth headset users who prefer pure system-loopback capture.
+
 ## [v0.7.0] - 2026-12-23
 
 ### Added

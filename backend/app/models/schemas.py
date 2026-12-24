@@ -191,6 +191,7 @@ class SettingsUpdateRequest(BaseModel):
     summary_interval_utterances: Optional[int] = None
     audio_loopback_device: Optional[str] = None
     audio_mic_device: Optional[str] = None
+    interview_capture_mic: Optional[bool] = None
     glossary_terms: Optional[str] = None
     vad_rms_threshold: Optional[float] = None
     vad_silence_ms: Optional[int] = None

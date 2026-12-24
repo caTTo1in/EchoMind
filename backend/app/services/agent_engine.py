@@ -183,11 +183,9 @@ class AgentEngine:
                 "{\n"
                 '  "is_question": boolean, // 当面试官提出技术题、业务题、行为题、项目深挖、情景题或追问时为 true；寒暄/客套话（如"你好""听得到吗"）为 false\n'
                 '  "question_summary": string, // 若 is_question=true，结合对话补全为一个精准的面试问题；否则为空字符串\n'
-                '  "is_controversial": boolean, // 当当前话题极易引发面试官深度连环追问（如架构权衡、指标真实性、边界条件）时为 true\n'
-                '  "controversy_point": string, // 若 is_controversial=true，一句话说明可能的深挖方向\n'
                 '  "topic_shifted": boolean // 是否切换到了新的考察模块\n'
                 "}\n"
-                f"当前提问敏感度(0-1): {settings.question_sensitivity}；追问预警敏感度(0-1): {settings.critique_sensitivity}。"
+                f"当前提问敏感度(0-1): {settings.question_sensitivity}。"
             )
 
         user_prompt = (
@@ -226,7 +224,7 @@ class AgentEngine:
                 self.stream_answer(session, q_text, segment.id, broadcast)
             )
 
-        if is_c and c_point:
+        if session.mode == SessionMode.CLASSROOM and is_c and c_point:
             asyncio.create_task(
                 self._generate_critique(session, c_point, segment, broadcast)
             )

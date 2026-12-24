@@ -613,7 +613,11 @@ function MainApp() {
 
     if (source === 'system_dual') {
       try {
-        await api.startSystemAudio(session.id, true, true);
+        const includeMic =
+          session.mode === 'interview'
+            ? statusBundle?.settings.interview_capture_mic !== false
+            : true;
+        await api.startSystemAudio(session.id, true, includeMic);
         setRecordingSource('system_dual');
       } catch (err) {
         pushNotice('error', (err as Error).message);
@@ -860,10 +864,14 @@ function MainApp() {
         const speakerSegs = ctx.session.transcripts.filter((t) => t.speaker === 'speaker');
         const lastSeg =
           speakerSegs[speakerSegs.length - 1] ||
-          ctx.session.transcripts[ctx.session.transcripts.length - 1];
-        const query = ctx.interim?.text?.trim() || lastSeg?.text?.trim();
+          (ctx.session.mode === 'interview'
+            ? undefined
+            : ctx.session.transcripts[ctx.session.transcripts.length - 1]);
+        const speakerInterimText =
+          ctx.interim?.speaker === 'speaker' ? ctx.interim.text.trim() : '';
+        const query = speakerInterimText || lastSeg?.text?.trim();
         if (query) {
-          void ctx.handleForceAnswer(query, ctx.interim?.text ? null : lastSeg?.id);
+          void ctx.handleForceAnswer(query, speakerInterimText ? null : lastSeg?.id);
         } else {
           ctx.pushNotice('info', '暂无可回答的语音内容');
         }

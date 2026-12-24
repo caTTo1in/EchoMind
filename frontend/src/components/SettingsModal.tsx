@@ -627,6 +627,23 @@ export const SettingsModal: React.FC<Props> = ({ open, statusBundle, onClose, on
                 {audioDevices?.hint || '正在检测本机音频设备...'}
               </p>
             )}
+
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E6E8EE] bg-[#FAFBFD] p-3 text-xs">
+              <input
+                type="checkbox"
+                checked={form.interview_capture_mic !== false}
+                onChange={(e) => setForm({ ...form, interview_capture_mic: e.target.checked })}
+                className="mt-0.5 h-3.5 w-3.5 rounded accent-[#0F5E59]"
+              />
+              <div>
+                <div className="font-medium text-[#111318]">
+                  面试时后台静默录制我的麦克风（推荐开启）
+                </div>
+                <div className="mt-0.5 text-[11px] leading-relaxed text-[#6B7280]">
+                  面试小窗字幕始终只显示面试官说话、不显示自己；后台静默保留你的回答供 AI 衔接追问及面后完整录音复盘（戴蓝牙耳机若遇音质下降可关闭此项）。
+                </div>
+              </div>
+            </label>
           </section>
 
           {/* Customizable Global Desktop Hotkeys */}
@@ -730,7 +747,7 @@ export const SettingsModal: React.FC<Props> = ({ open, statusBundle, onClose, on
 
               <label className="space-y-1">
                 <div className="flex justify-between text-xs text-[#6B7280]">
-                  <span>主动质疑 / 追问预警灵敏度</span>
+                  <span>课堂主动疑问灵敏度</span>
                   <span className="font-semibold text-[#111318]">
                     {Math.round((form.critique_sensitivity ?? 0.6) * 100)}%
                   </span>

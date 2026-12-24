@@ -1,7 +1,7 @@
 {
   "name": "echomind-desktop",
   "productName": "EchoMind",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "EchoMind translucent desktop copilot for real-time lecture notes and interview preparation",
   "author": "caTTo1in",
   "license": "MIT",
